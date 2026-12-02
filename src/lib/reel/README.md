@@ -81,6 +81,17 @@ The Studio's Fly-by view shows what the embed plays: with "Reel style" on, its s
 space (the wide shape of the iframe) with the Fly-by camera chosen, and Reel view shows the same film tall
 (`stageFor` in `src/components/studio/reel-style.ts`).
 
+## Photo links
+
+A photo may carry a link out to where its owner keeps the rest (an album, a video): `photoLinks` in
+`ReelConfig`, the photo's URL → a full `https://` address of at most 500 characters (`photo-links.ts`).
+Keyed by the photo, so moving a photo between markers and Unplaced needs nothing; removing a photo's last
+copy drops its link, and a save drops links of photos no longer in the trip. The check runs where the link
+is typed and again where it is drawn (`drawnLinks`, `linkFor`): a saved trip's JSON is not trusted. While a
+linked photo is on the card, the card shows "See more ↗", a link opening a new tab, in the Studio and the
+embed, never in export. A trip with no valid link draws exactly the card it always did. Why:
+`docs/decisions/0007-photo-links.md`.
+
 ## Files
 
 | File | What it does |
@@ -101,6 +112,8 @@ space (the wide shape of the iframe) with the Fly-by camera chosen, and Reel vie
 | `playhead.ts` | The reel's clock, outside React, read by subscription |
 | `pin-place.ts` | Which side of its dot a label goes, or whether it is hidden |
 | `photo-place.ts` | Where an uploaded photo goes: an existing marker, a new one, or Unplaced |
+| `here.ts` | The route position at a reel second (`hereAt`): where "Add photo here" and "Place here" put a photo |
+| `photo-links.ts` | A photo's optional link: the https-only check, the link drawn for a photo, setting, pruning and re-keying links |
 | `fixtures.ts` | A test route with an answer you can check by eye |
 
 ## Three rules that must hold
