@@ -31,16 +31,24 @@ export function buildTrack(route: MapRoutePoint[][], span: "to-high-point" | "fu
   }
   const startEleM = points[0].eleM;
   const topEleM = Math.max(...points.map((p) => p.eleM));
-  if (topEleM - startEleM < 1) return null;
-  return { points, cumM, totalM: cumM[cumM.length - 1], startEleM, topEleM };
+  const totalM = cumM[cumM.length - 1];
+  // Under a metre there is no route to speak of, and progress (d / totalM) would be NaN.
+  if (topEleM - startEleM < 1 || totalM < 1) return null;
+  return { points, cumM, totalM, startEleM, topEleM };
 }
 
 /** Position at a distance along the track, clamped to its ends, straight between points. */
 export function pointAt(track: Track, distM: number): TrackPoint {
   const { points, cumM, totalM } = track;
-  const d = clamp(distM, 0, totalM);
-  let i = 1;
-  while (i < cumM.length - 1 && cumM[i] < d) i++;
+  if (distM >= totalM) return { ...points[points.length - 1] }; // the true last point, even if the end repeats
+  const d = Math.max(distM, 0);
+  // Binary search: the first segment end at or past d. Called every frame, so not a linear scan.
+  let lo = 1, hi = cumM.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cumM[mid] < d) lo = mid + 1; else hi = mid;
+  }
+  const i = lo;
   const a = points[i - 1], b = points[i];
   const k = clamp((d - cumM[i - 1]) / (cumM[i] - cumM[i - 1] || 1), 0, 1);
   return { lat: lerp(a.lat, b.lat, k), lng: lerp(a.lng, b.lng, k), eleM: lerp(a.eleM, b.eleM, k) };
@@ -72,11 +80,16 @@ export function crossings(track: Track, stepM = 500): { p: number; eleM: number;
   return out;
 }
 
-/** The steepest stretch of the given length (rise over run), scanned every 50 m. */
+/**
+ * The steepest stretch of the given length (rise over run), scanned every 50 m.
+ * A scan, not a lookup: compute it once per track, never per frame.
+ * A track shorter than the window is measured whole.
+ */
 export function steepest(track: Track, windowM = 400): { p: number; grade: number } {
+  const w = Math.min(windowM, track.totalM);
   let p = 0, grade = 0;
-  for (let d = 0; d + windowM <= track.totalM; d += 50) {
-    const g = (pointAt(track, d + windowM).eleM - pointAt(track, d).eleM) / windowM;
+  for (let d = 0; d + w <= track.totalM; d += 50) {
+    const g = (pointAt(track, d + w).eleM - pointAt(track, d).eleM) / w;
     if (g > grade) { grade = g; p = d / track.totalM; }
   }
   return { p, grade };
