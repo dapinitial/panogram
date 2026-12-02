@@ -1,11 +1,14 @@
 "use client";
 
 import type { IntroLevel, LightPreset } from "@/lib/fly-tour";
+import CameraPills from "./CameraPills";
 import { Field, Pills, Toggle } from "./controls";
+import ReelStyleSwitch from "./ReelStyleSwitch";
 import { useStudio } from "./useStudio";
 
-// Look (Fly-by view): the fly-by's five settings, exactly as the old Studio had them,
-// with the same defaults the fly-by engine assumes when a setting is unset.
+// Look (Fly-by view): "Reel style" first (the stage then shows the film the embed plays, reel-style.ts),
+// then the fly-by's five settings, exactly as the old Studio had them, with the same defaults the fly-by
+// engine assumes when a setting is unset. With Reel style on, only the angle applies (the Fly-by camera's).
 
 const INTROS: { id: IntroLevel; label: string }[] = [
   { id: "space", label: "Space" }, { id: "continent", label: "Continent" },
@@ -25,14 +28,25 @@ export default function FlybyLook() {
   if (!fly) return <p className="st-hint">Open a trip to set up its fly-by.</p>;
   const pitch = fly.pitch ?? 62;
   const sweep = fly.sunSweep !== false;
-
-  return (<>
-    <Field label="Opening altitude" group>
-      <Pills label="Opening altitude" value={fly.intro ?? "space"} options={INTROS} onChange={(intro) => patchFly({ intro })} />
-    </Field>
+  const reelStyle = fly.reel?.defaultView === "reel";
+  const tilt = (
     <Field label={`Camera tilt · ${pitch}°`}>
       <input type="range" className="st-range" min={45} max={78} value={pitch} onChange={(e) => patchFly({ pitch: Number(e.target.value) })} />
     </Field>
+  );
+  if (reelStyle) return (<>
+    <ReelStyleSwitch from="look" />
+    <CameraPills />
+    <p className="st-hint">Reel style is on: the film&apos;s light comes from its story, its pace from its beats. The bird&apos;s-eye angle still applies.</p>
+    {tilt}
+  </>);
+
+  return (<>
+    <ReelStyleSwitch from="look" />
+    <Field label="Opening altitude" group>
+      <Pills label="Opening altitude" value={fly.intro ?? "space"} options={INTROS} onChange={(intro) => patchFly({ intro })} />
+    </Field>
+    {tilt}
     <Field label="Pace" group>
       <Pills label="Pace" value={fly.pace ?? 1} options={PACES} onChange={(pace) => patchFly({ pace })} />
     </Field>

@@ -27,7 +27,7 @@ export default function ReelStage({ draft, usable, playhead, playing, onReady, o
         {usable ? (<>
           {/* `route` is the draft's own array: a copy would rebuild the whole map. */}
           <TripReel route={draft.route} markers={draft.markers} title={draft.title || "Untitled trip"} region={draft.region}
-            color={draft.color} config={draft.fly.reel ?? NO_SETTINGS} mode="studio" playhead={playhead} playing={playing}
+            color={draft.color} config={draft.fly.reel ?? NO_SETTINGS} flyPitch={draft.fly.pitch} mode="studio" playhead={playhead} playing={playing}
             showPlaceholderCards onReady={onReady} onEnded={onEnded} />
           {needsStory(draft) && <StoryPrompt onChosen={onStoryChosen} />}
         </>) : (

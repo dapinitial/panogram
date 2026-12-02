@@ -4,6 +4,7 @@ import type { IntroLevel } from "@/lib/fly-tour";
 import { hasRealDay, overnightNote, utcOffsetMin } from "@/lib/reel/clock";
 import { LONG_REEL_S } from "@/lib/reel/timeline";
 import { REEL_DEFAULTS, type ReelConfig, type ReelStory } from "@/lib/reel/types";
+import CameraPills from "./CameraPills";
 import { Field, Pills, Stat, Toggle } from "./controls";
 import { clock, type ReelInfo } from "./StudioTimeline";
 import { useStudio } from "./useStudio";
@@ -62,6 +63,7 @@ export default function ReelLook({ info }: { info: ReelInfo | null }) {
     <Field label="Opening" group>
       <Pills label="Opening" value={r.opening ?? REEL_DEFAULTS.opening} options={OPENINGS} onChange={set("opening")} />
     </Field>
+    <CameraPills />
     {!realDay && (
       <Field label="Story" group>
         <Pills label="Story" value={r.story ?? ""} options={STORIES} onChange={(v) => patchReel({ story: v || undefined })} />

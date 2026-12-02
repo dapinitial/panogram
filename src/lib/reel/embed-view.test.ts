@@ -78,8 +78,22 @@ describe("embedChange", () => {
     expect(embedChange(undefined, live(on))).toBeNull(); // a new trip has no saved page
   });
 
+  // The camera is part of what a client's page shows: a live reel embed that changes camera warns too.
+  it("warns when both play the reel but the camera changes", () => {
+    const fly: ReelConfig = { ...on, camera: "flyby" };
+    expect(embedChange(live(on), live(fly))).toBe("camera");
+    expect(embedChange(live(fly), live(on))).toBe("camera");
+    expect(embedChange(live(fly), live({ ...fly, units: "metric" }))).toBeNull();
+    // The embed plays the fly-by before or after: the film's own warning, or nothing, never the camera's.
+    expect(embedChange(live(ready), live({ ...ready, camera: "flyby" }))).toBeNull();
+    expect(embedChange(live(ready), live(fly))).toBe("reel");
+    expect(embedChange(live(fly), live({ ...ready, camera: "flyby" }))).toBe("flyby");
+    expect(embedChange(live(on, route, false), live(fly))).toBeNull();
+  });
+
   it("has one sentence for each direction", () => {
     expect(EMBED_CHANGE_TEXT.reel).toBe("Pages that embed this trip will switch to the reel when you save.");
     expect(EMBED_CHANGE_TEXT.flyby).toBe("Pages that embed this trip will switch back to the fly-by when you save.");
+    expect(EMBED_CHANGE_TEXT.camera).toBe("Pages that embed this trip will show the new camera when you save.");
   });
 });

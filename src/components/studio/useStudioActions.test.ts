@@ -58,8 +58,8 @@ describe("saving a trip the old Studio made", () => {
     expect(sent.markers).toStrictEqual(loaded.markers);
   });
 
-  // The Share section's "Reel style" switch, turned on then off before saving, leaves no trace.
-  it("sends back exactly the fly it loaded after the Reel style switch goes on and off", async () => {
+  // The Share section's "Reel style" switch and the Look panel's Camera pills, turned on then off before saving, leave no trace.
+  it("sends back exactly the fly it loaded after the Reel style switch and the Fly-by camera go on and off", async () => {
     updateTrip.mockResolvedValue({ error: "stub" });
     for (const fly of [{ intro: "space" as const, pitch: 60 }, { pitch: 60, reel: { story: "day" as const, units: "metric" as const } }]) {
       updateTrip.mockClear();
@@ -69,11 +69,33 @@ describe("saving a trip the old Studio made", () => {
       useStudio.getState().selectTrip(old);
       useStudio.getState().patchReel({ defaultView: "reel" });
       expect(useStudio.getState().draft?.fly.reel?.defaultView).toBe("reel");
+      useStudio.getState().patchReel({ camera: "flyby" });
+      expect(useStudio.getState().draft?.fly.reel?.camera).toBe("flyby");
       useStudio.getState().patchReel({ defaultView: undefined });
+      useStudio.getState().patchReel({ camera: undefined });
       await studioActions.save();
       expect(updateTrip).toHaveBeenCalledOnce();
       expect(updateTrip.mock.calls[0][1].fly).toStrictEqual(loaded);
     }
+  });
+});
+
+describe("the Reel style switch, on then off", () => {
+  beforeEach(() => { useStudio.setState(useStudio.getInitialState()); updateTrip.mockReset(); });
+
+  // On chooses the Fly-by camera; off removes only the switch (reel-style.ts). The camera choice stays, so the
+  // trip is saved with it: the one difference from what was loaded, and the reel's Camera pills show it.
+  it("leaves the Fly-by camera chosen and nothing else", async () => {
+    updateTrip.mockResolvedValue({ error: "stub" });
+    const { reelStylePatch } = await import("./reel-style");
+    const fly = { pitch: 60, reel: { story: "day" as const } };
+    const old = { id: "1d60f21d-256c-4d6a-b98c-5b2cbec6c4a2", slug: "pico", title: "Pico", region: "MX", route: draft([]).route, markers: [], color: "#57eaff",
+      summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: true, fly, createdAt: "2025-01-01" } as Trip;
+    useStudio.getState().selectTrip(old);
+    useStudio.getState().patchReel(reelStylePatch(true));
+    useStudio.getState().patchReel(reelStylePatch(false));
+    await studioActions.save();
+    expect(updateTrip.mock.calls[0][1].fly).toStrictEqual({ pitch: 60, reel: { story: "day", camera: "flyby" } });
   });
 });
 
