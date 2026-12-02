@@ -8,7 +8,9 @@ import { track } from "@/lib/telemetry";
 import { useStudio } from "./useStudio";
 
 // The Reel view's bottom bar (ported from the mockup's .sm-timeline): play / pause, the time,
-// and a track that scrubs by pointer and by ← → with a tick per beat and the phases below.
+// and a track that scrubs by pointer and by keys (← → one second, Home / End) with a tick per
+// beat and the phases below. The ticks are buttons in a layer over the slider, not inside it:
+// a slider's children are presentational, so ticks inside it would be hidden from screen readers.
 // The playhead lives outside React; this bar follows it by subscription, so nothing here
 // re-renders while the reel plays.
 
@@ -41,10 +43,13 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
   const head = useRef<HTMLDivElement>(null), done = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null), lane = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  // Where a press began. A press on a tick stays a click unless it moves, and then it scrubs too.
+  const press = useRef<{ x: number } | null>(null);
   const { totalS, beats, phases } = info;
 
-  // Follow the playhead (aria-valuenow too: React renders it once as 0 and never rewrites it), and stop "playing" on the last frame: the reel parks there without
-  // calling onEnded when a scrub lands exactly on the end, so the button must not stay on Pause.
+  // Follow the playhead (aria-valuenow too: React renders it once as 0 and never rewrites it).
+  // Also stop "playing" on the last frame: the reel parks there without calling onEnded when a
+  // scrub lands exactly on the end, so the button must not stay on Pause.
   useEffect(() => {
     const show = (t: number) => {
       const pct = `${(clamp(t, 0, totalS) / totalS) * 100}%`;
@@ -63,6 +68,29 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
   const scrubTo = (clientX: number) => {
     const r = lane.current?.getBoundingClientRect();
     if (r && r.width > 0) seek(((clientX - r.left) / r.width) * totalS);
+  };
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || e.button !== 0) return;
+    press.current = { x: e.clientX };
+    if ((e.target as Element).closest(".st-tick")) return; // a tick's own click decides, unless the press moves
+    dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); scrubTo(e.clientX);
+  };
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!press.current) return;
+    if (!dragging.current) {
+      if (Math.abs(e.clientX - press.current.x) < 4) return;
+      // Captured from here on, so the click lands on the track and not on the tick the press began on.
+      dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    scrubTo(e.clientX);
+  };
+  const release = () => { dragging.current = false; press.current = null; };
+  const keys = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    const to = { ArrowLeft: playhead.now() - 1, ArrowRight: playhead.now() + 1, Home: 0, End: totalS }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    seek(to);
   };
   const toggle = () => {
     if (playing) { setPlaying(false); return; }
@@ -95,22 +123,20 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
             </span>
           ))}
         </div>
-        <div className="st-tl-track" ref={lane} role="slider" tabIndex={0} aria-label="Scrub the reel"
-          aria-valuemin={0} aria-valuemax={Math.round(totalS)} aria-valuenow={0}
-          onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); scrubTo(e.clientX); }}
-          onPointerMove={(e) => { if (dragging.current) scrubTo(e.clientX); }}
-          onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}
-          onKeyDown={(e) => {
-            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-            e.preventDefault();
-            seek(playhead.now() + (e.key === "ArrowRight" ? 1 : -1));
-          }}>
-          <div className="st-tl-done" ref={done} />
-          {beats.map((b) => (
-            <button key={b.id} type="button" style={at(b.t)} title={named(b)} aria-label={`${named(b)}, ${clock(b.t)}`}
-              className={`st-tick is-${b.kind}${b.unverified ? " is-unverified" : ""}${b.markerIndex !== undefined && b.markerIndex === selected ? " is-selected" : ""}`}
-              onPointerDown={(e) => e.stopPropagation()} onClick={() => jump(b)} />
-          ))}
+        {/* Pointer scrubbing is a mouse and touch shortcut; keyboard users have the slider's keys. */}
+        <div className={"st-tl-track" + (disabled ? " is-disabled" : "")}
+          onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
+          <div className="st-tl-bar" ref={lane} role="slider" tabIndex={disabled ? -1 : 0} aria-label="Scrub the reel"
+            aria-disabled={disabled || undefined} aria-valuemin={0} aria-valuemax={Math.round(totalS)} aria-valuenow={0} onKeyDown={keys}>
+            <div className="st-tl-done" ref={done} />
+          </div>
+          <div className="st-tl-ticks">
+            {beats.map((b) => (
+              <button key={b.id} type="button" style={at(b.t)} title={named(b)} aria-label={`${named(b)}, ${clock(b.t)}`} disabled={disabled}
+                className={`st-tick is-${b.kind}${b.unverified ? " is-unverified" : ""}${b.markerIndex !== undefined && b.markerIndex === selected ? " is-selected" : ""}`}
+                onClick={() => jump(b)} />
+            ))}
+          </div>
           <div className="st-tl-head" ref={head} />
         </div>
         <div className="st-tl-phases" aria-hidden="true">

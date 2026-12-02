@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import TripGlobe from "@/components/TripGlobe";
+import type { MapRoutePoint } from "@/lib/db";
 import { markerBeat } from "@/lib/reel/beats";
 import { createPlayhead } from "@/lib/reel/playhead";
 import { buildTrack } from "@/lib/reel/track";
@@ -46,13 +47,16 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const { revealed, wake, bind } = useIdleReveal(!playing, 2600);
   // The reel's clock: one per Studio, outside React. The reel and the timeline move it.
   const [playhead] = useState(createPlayhead);
-  // What the reel last reported (length, beats, phases), tagged with the trip it came from.
-  const [ready, setReady] = useState<{ opened: number; info: ReelInfo } | null>(null);
+  // What the reel last reported (length, beats, phases), tagged with the route it was built on.
+  // Tagged by the route array, not by `opened`: reopening the same trip keeps its route (and the
+  // reel's memoised timeline), so no new report would come and the timeline would vanish. A
+  // different route means another trip or an import, and its report arrives once the reel rebuilds.
+  const [ready, setReady] = useState<{ route: MapRoutePoint[][]; info: ReelInfo } | null>(null);
   const route = draft?.route;
   const span = draft?.fly.reel?.span ?? REEL_DEFAULTS.span;
   // The same test the reel makes (buildTrack), so the timeline only shows for a route it can film.
   const usable = useMemo(() => !!route && route.some((seg) => seg.length > 1) && buildTrack(route, span) !== null, [route, span]);
-  const reelInfo = usable && ready?.opened === opened ? ready.info : null;
+  const reelInfo = usable && !!route && ready?.route === route ? ready.info : null;
 
   useEffect(() => { refresh(); refreshEditors(); }, [refresh, refreshEditors]);
 
@@ -70,7 +74,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   // Called again whenever the reel's timeline is rebuilt (a setting or marker changed).
   const onReelReady = useCallback((info: ReelInfo) => {
     const st = useStudio.getState();
-    setReady({ opened: st.opened, info });
+    if (st.draft) setReady({ route: st.draft.route, info });
     // A change that shortens the reel can leave the playhead past its new end: park on the last frame,
     // and stop, since the reel waits there without calling onEnded.
     if (playhead.now() > info.totalS) playhead.seek(info.totalS);
