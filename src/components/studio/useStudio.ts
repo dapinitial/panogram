@@ -61,6 +61,16 @@ const draftOf = (t: Trip): Draft => ({
   distanceM: t.distanceM, gainM: t.gainM, autoplay: t.autoplay, published: t.published, fly: t.fly,
 });
 
+/** A marker's caption is one line in the reel: at most this many characters. */
+export const CAPTION_MAX = 80;
+// The caption as stored: trimmed, cut to CAPTION_MAX, and absent (no key) rather than "".
+const withCaption = (m: TripMarker): TripMarker => {
+  if (!("caption" in m)) return m;
+  const { caption, ...rest } = m;
+  const c = caption?.trim().slice(0, CAPTION_MAX).trim();
+  return c ? { ...rest, caption: c } : rest;
+};
+
 // What opening a different draft resets; `view` is kept so the editor stays where it was.
 const FRESH = { dirty: false, error: "", addMode: false, selectedMarker: null, playing: false } as const;
 const fresh = (s: StudioState) => ({ ...FRESH, opened: s.opened + 1 });
@@ -86,8 +96,13 @@ export const useStudio = create<StudioState>()((set, get) => {
       return { ...d, fly: { ...d.fly, reel } };
     }),
 
-    patchMarker: (i, p) => edit((d) => ({ ...d, markers: d.markers.map((m, j) => (j === i ? { ...m, ...p } : m)) })),
-    addMarker: (m) => { edit((d) => ({ ...d, markers: [...d.markers, m] })); set({ addMode: false }); },
+    patchMarker: (i, p) => edit((d) => ({ ...d, markers: d.markers.map((m, j) => (j === i ? withCaption({ ...m, ...p }) : m)) })),
+    // The new marker is selected, so its row opens ready to be named.
+    addMarker: (m) => {
+      const n = get().draft?.markers.length;
+      edit((d) => ({ ...d, markers: [...d.markers, withCaption(m)] }));
+      set(n === undefined ? { addMode: false } : { addMode: false, selectedMarker: n });
+    },
     removeMarker: (i) => {
       const d = get().draft;
       if (!d || i < 0 || i >= d.markers.length) return;

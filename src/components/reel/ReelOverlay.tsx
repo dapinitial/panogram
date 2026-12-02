@@ -61,7 +61,8 @@ export default function ReelOverlay(props: {
         const o = f.caption?.opacity ?? 0;
         if (f.caption) {
           // Safety rail (protocol 9): a note on a safety-critical marker is an observation, never authoritative.
-          cap.current.textContent = f.caption.unverified ? `${f.caption.text} · unverified` : f.caption.text;
+          // The caption wraps inside the HUD; no-break spaces keep the mark one piece on whichever line it lands.
+          cap.current.textContent = f.caption.unverified ? `${f.caption.text} · unverified` : f.caption.text;
           cap.current.classList.toggle("is-unverified", !!f.caption.unverified);
         }
         cap.current.style.opacity = String(o);

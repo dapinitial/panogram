@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import TripGlobe from "@/components/TripGlobe";
+import { markerBeat } from "@/lib/reel/beats";
 import { createPlayhead } from "@/lib/reel/playhead";
 import { buildTrack } from "@/lib/reel/track";
 import { REEL_DEFAULTS } from "@/lib/reel/types";
@@ -10,7 +11,7 @@ import { useIdleReveal } from "@/lib/use-idle-reveal";
 import ReelStage from "./ReelStage";
 import StudioInspector from "./StudioInspector";
 import StudioRail from "./StudioRail";
-import StudioTimeline, { type ReelInfo } from "./StudioTimeline";
+import StudioTimeline, { SEEK_INTO_S, type ReelInfo } from "./StudioTimeline";
 import StudioTopBar from "./StudioTopBar";
 import { hasRoute, needsStory, useStudio, type StudioView } from "./useStudio";
 import { useStudioActions } from "./useStudioActions";
@@ -36,7 +37,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const pendingNav = useStudio((s) => s.pendingNav);
   const section = useStudio((s) => s.section);
   const opened = useStudio((s) => s.opened);
-  const { setError, setPlaying, setView, addMarker, patchMarker, confirmNav, cancelNav, openSection } = useStudio.getState();
+  const { setError, setPlaying, setView, addMarker, patchMarker, confirmNav, cancelNav, openSection, selectMarker } = useStudio.getState();
   const { refresh, refreshEditors } = useStudioActions();
   // The fly-by is driven by tokens TripGlobe watches: each bump starts (or stops) one flight.
   const [playToken, setPlayToken] = useState(0);
@@ -78,6 +79,16 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const onReelEnded = useCallback(() => setPlaying(false), [setPlaying]);
   // Picking the kind of day plays the reel from the start.
   const playFromStart = () => { playhead.seek(0); setPlaying(true); track("reel_play", { props: { surface: "studio" } }); };
+
+  // Picking a marker in the list. In Reel view it also shows that marker's moment: a playing reel
+  // pauses there rather than fighting its own loop. In Fly-by it only selects. No reel, no seek.
+  const pickMarker = (i: number) => {
+    selectMarker(i);
+    const b = view === "reel" && reelInfo ? markerBeat(reelInfo.beats, i) : undefined;
+    if (!b || !reelInfo) return;
+    if (playing) setPlaying(false);
+    playhead.seek(Math.min(reelInfo.totalS, b.t + SEEK_INTO_S));
+  };
 
   const stop = () => setStopToken((n) => n + 1);
   // Leaving a view ends what it was playing (the flight or the reel) and any marker placing.
@@ -133,7 +144,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
       )}
 
       <StudioRail />
-      <StudioInspector baseUrl={baseUrl} userId={userId} reel={reelInfo} onView={changeView} />
+      <StudioInspector baseUrl={baseUrl} userId={userId} reel={reelInfo} onView={changeView} onPickMarker={pickMarker} />
 
       {view === "reel" ? (
         draft && reelInfo && <StudioTimeline info={reelInfo} playhead={playhead} disabled={needsStory(draft)} />

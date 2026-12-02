@@ -82,3 +82,14 @@ export function buildBeats(track: Track, markers: TripMarker[], cfg: ReelConfig,
   const kept = auto.filter((b) => b.kind !== "caption" || !own.some((c) => Math.abs(c.p - b.p) < CAPTION_CLASH_P));
   return [...fromMarkers, ...kept].sort((a, b) => a.p - b.p);
 }
+
+// A marker's own moment: where its name or caption shows. Its photo card is not it (a card
+// that queued behind another shows later than the marker's place on the route).
+const MARKER_MOMENT: BeatKind[] = ["label", "caption", "landmark", "photo"];
+
+/** The beat that stands for marker `i` on the timeline, or undefined when it has none. */
+export function markerBeat<B extends Beat>(beats: B[], i: number): B | undefined {
+  const own = beats.filter((b) => b.markerIndex === i);
+  for (const k of MARKER_MOMENT) { const b = own.find((x) => x.kind === k); if (b) return b; }
+  return undefined;
+}

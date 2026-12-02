@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBeats, milestoneText, type Beat, type BeatKind } from "@/lib/reel/beats";
+import { buildBeats, markerBeat, milestoneText, type Beat, type BeatKind } from "@/lib/reel/beats";
 import { buildTrack, pointAt, type Track } from "@/lib/reel/track";
 import { rampRoute } from "@/lib/reel/fixtures";
 import type { TripMarker } from "@/lib/db";
@@ -73,5 +73,17 @@ describe("milestoneText", () => {
     expect(milestoneText(4000, "both")).toBe("4,000 M · 13,123 FT");
     expect(milestoneText(4000, "imperial")).toBe("13,123 FT");
     expect(milestoneText(4000, "metric")).toBe("4,000 M");
+  });
+});
+
+describe("markerBeat", () => {
+  it("finds a marker's label, not its card, and nothing for a marker it does not know", () => {
+    const b = buildBeats(t, [at(0.2), at(0.6, { caption: "Coffee", photos: ["a.jpg"] })], {}, night);
+    expect(markerBeat(b, 1)).toMatchObject({ id: "m1-label", kind: "label" });
+    expect(markerBeat(b, 0)?.id).toBe("m0-label");
+    expect(markerBeat(b, 2)).toBeUndefined();
+  });
+  it("uses the landmark beat for a marker off the route", () => {
+    expect(markerBeat(buildBeats(t, [{ lat: 19.2, lng: -96.5, label: "V", poiType: "other" }], {}, night), 0)?.kind).toBe("landmark");
   });
 });

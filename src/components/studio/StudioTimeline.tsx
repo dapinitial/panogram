@@ -16,24 +16,27 @@ export type ReelInfo = { totalS: number; beats: Timeline["beats"]; phases: Timel
 type TimedBeat = ReelInfo["beats"][number];
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** A jump to a beat lands this far past it, so its label and caption are already showing. */
+export const SEEK_INTO_S = 0.6;
 export const clock = (s: number) => { const w = Math.floor(s); return `${Math.floor(w / 60)}:${String(w % 60).padStart(2, "0")}`; };
 // Automatic captions carry their figure after " · "; the tick's label keeps the words only.
 const short = (b: TimedBeat) => (b.auto ? b.text.split(" · ")[0] : b.text);
 // Safety rail (protocol 9): a beat from a safety-critical marker always says so.
 const named = (b: TimedBeat) => short(b) + (b.unverified ? " · unverified" : "");
-// Caption words above the track, without piling up: one closer than a seventh of the reel to the last
-// shown keeps only its tick (and its title). Unverified notes always show their words.
+// Caption words above the track, without piling up: unverified notes always show their words, and
+// any other caption closer than a seventh of the reel to one already shown keeps only its tick
+// (and its title). Each is cut to that seventh's width (.st-tl-caps), the unverified mark never.
+const SPACING = 0.14;
 function spaced(beats: TimedBeat[], totalS: number): TimedBeat[] {
-  let last = -Infinity;
-  return beats.filter((b) => b.kind === "caption").sort((a, b) => a.t - b.t).filter((b) => {
-    if (b.t - last < totalS * 0.14 && !b.unverified) return false;
-    last = b.t;
-    return true;
-  });
+  const caps = beats.filter((b) => b.kind === "caption").sort((a, b) => a.t - b.t);
+  const kept = caps.filter((b) => b.unverified);
+  for (const b of caps) if (!b.unverified && kept.every((k) => Math.abs(k.t - b.t) >= totalS * SPACING)) kept.push(b);
+  return kept.sort((a, b) => a.t - b.t);
 }
 
 export default function StudioTimeline({ info, playhead, disabled }: { info: ReelInfo; playhead: Playhead; disabled?: boolean }) {
   const playing = useStudio((s) => s.playing);
+  const selected = useStudio((s) => s.selectedMarker);
   const { setPlaying, selectMarker } = useStudio.getState();
   const head = useRef<HTMLDivElement>(null), done = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null), lane = useRef<HTMLDivElement>(null);
@@ -68,7 +71,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
     track("reel_play", { props: { surface: "studio" } });
   };
   const jump = (b: TimedBeat) => {
-    seek(b.t + 0.6);
+    seek(b.t + SEEK_INTO_S);
     if (b.markerIndex !== undefined) selectMarker(b.markerIndex);
   };
   const at = (t: number) => ({ left: `${(clamp(t, 0, totalS) / totalS) * 100}%` });
@@ -87,7 +90,9 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
       <div className="st-tl-lane">
         <div className="st-tl-caps" aria-hidden="true">
           {spaced(beats, totalS).map((b) => (
-            <span key={b.id} style={at(b.t)} className={b.unverified ? "is-unverified" : undefined}>{named(b)}</span>
+            <span key={b.id} style={at(b.t)} className={b.unverified ? "is-unverified" : undefined}>
+              <b>{short(b)}</b>{b.unverified && <i>{"\u00a0·\u00a0unverified"}</i>}
+            </span>
           ))}
         </div>
         <div className="st-tl-track" ref={lane} role="slider" tabIndex={0} aria-label="Scrub the reel"
@@ -103,7 +108,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
           <div className="st-tl-done" ref={done} />
           {beats.map((b) => (
             <button key={b.id} type="button" style={at(b.t)} title={named(b)} aria-label={`${named(b)}, ${clock(b.t)}`}
-              className={`st-tick is-${b.kind}${b.unverified ? " is-unverified" : ""}`}
+              className={`st-tick is-${b.kind}${b.unverified ? " is-unverified" : ""}${b.markerIndex !== undefined && b.markerIndex === selected ? " is-selected" : ""}`}
               onPointerDown={(e) => e.stopPropagation()} onClick={() => jump(b)} />
           ))}
           <div className="st-tl-head" ref={head} />

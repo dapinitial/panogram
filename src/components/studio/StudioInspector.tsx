@@ -15,11 +15,12 @@ import { useStudio, type StudioView } from "./useStudio";
 // Sections holding per-trip ui state (pending delete, "Copied") are keyed on `opened`,
 // so that state is dropped whenever a different trip, a new trip or the demo is opened.
 // `reel` is what the reel last reported (length, beats) for the open trip, or null; `onView`
-// switches view through the shell, which also stops whatever is playing.
+// switches view through the shell, which also stops whatever is playing; `onPickMarker` selects
+// a marker through the shell, which in Reel view also moves the playhead to it.
 
-type Props = { baseUrl: string; userId: string; reel: ReelInfo | null; onView: (v: StudioView) => void };
+type Props = { baseUrl: string; userId: string; reel: ReelInfo | null; onView: (v: StudioView) => void; onPickMarker: (i: number) => void };
 
-export default function StudioInspector({ baseUrl, userId, reel, onView }: Props) {
+export default function StudioInspector({ baseUrl, userId, reel, onView, onPickMarker }: Props) {
   const section = useStudio((s) => s.section);
   const view = useStudio((s) => s.view);
   const opened = useStudio((s) => s.opened);
@@ -38,7 +39,7 @@ export default function StudioInspector({ baseUrl, userId, reel, onView }: Props
       {section === "trips" && <TripsSection key={opened} />}
       {section === "route" && <RouteSection />}
       {section === "look" && (view === "flyby" ? <FlybyLook /> : <ReelLook info={reel} />)}
-      {section === "markers" && <MarkersSection onEditOnMap={() => onView("flyby")} />}
+      {section === "markers" && <MarkersSection onEditOnMap={() => onView("flyby")} onPick={onPickMarker} />}
       {section === "share" && <ShareSection key={opened} baseUrl={baseUrl} />}
       {section === "team" && <TeamSection userId={userId} />}
     </aside>

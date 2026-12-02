@@ -1,20 +1,33 @@
 "use client";
 
-import { TRIP_POI, tripPoi, type TripPoiType } from "@/lib/trip-poi";
+import { useMemo } from "react";
+import { ON_ROUTE_M } from "@/lib/reel/beats";
+import { buildTrack, nearestOnTrack } from "@/lib/reel/track";
+import { REEL_DEFAULTS } from "@/lib/reel/types";
+import MarkerRow from "./MarkerRow";
 import { hasRoute, useStudio } from "./useStudio";
 
-// Markers: click-to-add on the map, drag a pin to move it (TripGlobe reports the move),
-// and per marker its name, type and remove. Types come from TRIP_POI, the one list.
-// Safety rail (protocol 9): a safety-critical type is dashed amber and says "unverified".
+// Markers: click-to-add on the map, drag a pin to move it (TripGlobe reports the move), and
+// the list of markers, each one of the reel's beats (MarkerRow edits one). `onPick` selects a
+// marker; in Reel view the shell also moves the playhead to it.
 
-const TYPES = Object.keys(TRIP_POI) as TripPoiType[];
+type Props = { onEditOnMap: () => void; onPick: (i: number) => void };
 
-export default function MarkersSection({ onEditOnMap }: { onEditOnMap: () => void }) {
+export default function MarkersSection({ onEditOnMap, onPick }: Props) {
   const draft = useStudio((s) => s.draft);
   const view = useStudio((s) => s.view);
   const addMode = useStudio((s) => s.addMode);
   const selected = useStudio((s) => s.selectedMarker);
-  const { patchMarker, removeMarker, selectMarker } = useStudio.getState();
+  const opened = useStudio((s) => s.opened);
+  const route = draft?.route, markers = draft?.markers;
+  const span = draft?.fly.reel?.span ?? REEL_DEFAULTS.span;
+  // The reel's own test (beats.ts): farther than ON_ROUTE_M from its track, a marker is a landmark.
+  // No track (a route the reel cannot film) means no note.
+  const reelTrack = useMemo(() => (route ? buildTrack(route, span) : null), [route, span]);
+  const offRoute = useMemo(
+    () => (markers ?? []).map((m) => !!reelTrack && nearestOnTrack(reelTrack, m.lat, m.lng).distM > ON_ROUTE_M),
+    [markers, reelTrack],
+  );
 
   if (!draft || !hasRoute(draft)) return <p className="st-hint">Upload a route first, then drop markers on it.</p>;
 
@@ -30,19 +43,10 @@ export default function MarkersSection({ onEditOnMap }: { onEditOnMap: () => voi
     </>)}
 
     <ul className="st-list">
-      {draft.markers.map((m, i) => {
-        const critical = tripPoi(m.poiType).safetyCritical;
-        return (
-          <li key={i} className="st-marker" data-critical={critical} data-selected={selected === i} onFocus={() => selectMarker(i)}>
-            <input value={m.label} aria-label={`Marker ${i + 1} name`} onChange={(e) => patchMarker(i, { label: e.target.value })} />
-            <select value={m.poiType} aria-label={`Marker ${i + 1} type`} onChange={(e) => patchMarker(i, { poiType: e.target.value as TripPoiType })}>
-              {TYPES.map((k) => <option key={k} value={k}>{TRIP_POI[k].label}</option>)}
-            </select>
-            <button type="button" className="st-x" onClick={() => removeMarker(i)} aria-label={`Remove marker ${i + 1}`}>✕</button>
-            {critical && <em className="st-unverified" title="Shown as unverified until confirmed">unverified</em>}
-          </li>
-        );
-      })}
+      {/* Keyed on the opened trip too, so no row's typing state carries over to another trip. */}
+      {draft.markers.map((m, i) => (
+        <MarkerRow key={`${opened}-${i}`} m={m} i={i} selected={selected === i} offRoute={offRoute[i] ?? false} onPick={onPick} />
+      ))}
     </ul>
     {draft.markers.length === 0 && <p className="st-hint">No markers — drop camp/water/POI with “Add marker”, or they come in from the file.</p>}
   </>);

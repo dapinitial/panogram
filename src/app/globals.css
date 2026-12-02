@@ -823,6 +823,8 @@ button.stat:hover { color: var(--ink); }
   opacity: 0; pointer-events: none; transition: opacity 0.15s ease;
 }
 .plot-pin:hover .plot-pin-label { opacity: 1; }
+/* Safety rail (protocol 9): a safety-critical pin's name always says it is unverified. */
+.plot-pin.is-critical .plot-pin-label::after { content: " · unverified"; color: #ffcd64; }
 
 /* avalanche forecast chip — safety info, colored by danger level */
 .avy-chip {
@@ -1491,12 +1493,26 @@ a.who:hover .handle { color: var(--ink); }
 .st-confirm-row { display: inline-flex; align-items: center; gap: 4px; }
 .st-confirm-row .st-warn { font: 600 10px var(--font-m); letter-spacing: 0.12em; }
 .st-confirm { display: grid; gap: 10px; padding: 12px; border-radius: 16px; background: rgba(255, 122, 122, 0.08); border: 1px solid rgba(255, 122, 122, 0.3); font-size: 13px; }
-.st-marker { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 28px; align-items: center; gap: 6px; padding: 6px; border-radius: 14px; border: 1px solid transparent; }
-.st-marker[data-selected="true"] { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.04); }
+/* A marker row: a head that selects it and, while selected, its fields (MarkerRow). */
+.st-marker { display: grid; gap: 8px; padding: 6px; border-radius: 14px; border: 1px solid transparent; scroll-margin: 8px; }
+.st-marker[data-selected="true"] { border-color: var(--st-acc); background: rgba(200, 255, 92, 0.06); padding-bottom: 12px; }
+.st-marker-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.st .st-marker-pick { flex: 1; min-width: 0; display: grid; grid-template-columns: 8px minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 4px; text-align: left; color: var(--st-ink); border-radius: 10px; }
+.st .st-marker-pick:hover { background: rgba(255, 255, 255, 0.05); }
+.st-marker-pick i { width: 8px; height: 8px; border-radius: 50%; background: var(--st-acc); }
+.st-marker-pick b { font: 600 13px var(--font-d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-marker-pick span { font-size: 11.5px; color: var(--st-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-marker-body { display: grid; gap: 10px; padding: 0 4px; }
 .st-marker input, .st-marker select { height: 36px; padding: 0 10px; font-size: 13px; }
+.st-marker optgroup { font-style: normal; color: var(--st-faint); }
+.st-marker option { color: var(--st-ink); background: #0c0e1c; }
+.st-count { justify-self: end; margin-top: -6px; font: 500 11px var(--font-m); color: var(--st-amber); }
+.st-offroute { color: var(--st-ink); }
 /* Safety rail (protocol 9): a safety-critical marker is dashed amber and says "unverified". */
 .st-marker[data-critical="true"] { border: 1.5px dashed var(--st-amber); background: rgba(255, 179, 71, 0.06); }
-.st-unverified { grid-column: 1 / -1; font: 600 10px var(--font-m); font-style: normal; letter-spacing: 0.14em; text-transform: uppercase; color: var(--st-amber); }
+.st-marker[data-critical="true"][data-selected="true"] { background: rgba(255, 179, 71, 0.12); }
+.st-marker[data-critical="true"] .st-marker-pick i { background: transparent; border: 1.5px dashed var(--st-amber); width: 9px; height: 9px; }
+.st-unverified { flex: none; font: 600 10px var(--font-m); font-style: normal; letter-spacing: 0.14em; text-transform: uppercase; color: var(--st-amber); }
 .st-person { justify-content: space-between; padding: 8px 8px 8px 12px; font-size: 13px; }
 .st-person em { color: #57eaff; font-style: normal; font-size: 11px; }
 .st-person.is-invite span { color: var(--st-dim); }
@@ -1549,7 +1565,9 @@ a.who:hover .handle { color: var(--ink); }
 .st-tl-time small.is-long { color: var(--st-amber); }
 .st-tl-lane { position: relative; display: grid; grid-template-rows: 22px 26px 18px; align-items: center; }
 .st-tl-caps, .st-tl-phases { position: relative; height: 100%; }
-.st-tl-caps span { position: absolute; bottom: 4px; transform: translateX(-50%); white-space: nowrap; font: 600 11px var(--font-b); color: var(--st-ink); }
+.st-tl-caps span { position: absolute; bottom: 4px; transform: translateX(-50%); display: flex; max-width: 14%; white-space: nowrap; font: 600 11px var(--font-b); color: var(--st-ink); }
+.st-tl-caps b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.st-tl-caps i { flex: none; font-style: normal; }
 /* Safety rail (protocol 9): a note from a safety-critical marker is amber, dashed and says "unverified". */
 .st-tl-caps span.is-unverified { color: var(--st-amber); text-decoration: underline dashed var(--st-amber); text-underline-offset: 3px; }
 .st-tl-phases span { position: absolute; top: 3px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.25); white-space: nowrap; font: 600 9px var(--font-m); letter-spacing: 0.16em; text-transform: uppercase; color: var(--st-faint); }
@@ -1561,6 +1579,8 @@ a.who:hover .handle { color: var(--ink); }
 .st .st-tick.is-milestone { width: 2px; height: 18px; margin: -9px 0 0 -1px; border: 0; border-radius: 1px; background: rgba(255, 255, 255, 0.6); }
 .st .st-tick.is-photo { width: 16px; height: 12px; margin: -6px 0 0 -8px; border-radius: 3px; border: 0; background: #f6f3ea; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
 .st .st-tick.is-unverified { border: 1.5px dashed var(--st-amber); background: rgba(255, 179, 71, 0.2); }
+/* The selected marker's ticks: bigger, with a ring, above their neighbours. */
+.st .st-tick.is-selected { z-index: 1; transform: scale(1.6); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85); }
 .st-tl-head { position: absolute; top: -9px; bottom: -9px; left: 0; width: 2px; margin-left: -1px; background: #fff; border-radius: 1px; pointer-events: none; box-shadow: 0 0 10px rgba(255, 255, 255, 0.7); }
 .st-tl-head::before { content: ""; position: absolute; top: -5px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
 
@@ -1745,11 +1765,20 @@ a.who:hover .handle { color: var(--ink); }
 .reel-card [hidden] { display: none; }
 .reel-pin { display: flex; align-items: center; gap: 6px; color: #fff; font: 600 11px var(--font-m); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 8px rgba(2, 4, 16, 0.85); pointer-events: none; transition: opacity 0.15s linear; }
 .reel-pin i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(5, 6, 10, 0.35); flex: none; }
-.reel-pin--peak, .reel-pin--far { flex-direction: row-reverse; }
+/* A label that would cross the frame's edge sits on the other side of its dot (ReelPins + lib/reel/pin-place):
+   the text goes first and the element slides left by its width less the dot, so the dot stays on the place. */
+.reel-pin[data-side="left"] { flex-direction: row-reverse; transform: translateX(calc(-100% + 8px)); }
+.reel-pin.is-unverified[data-side="left"] { transform: translateX(calc(-100% + 10px)); }
+.reel-pin-text { display: flex; min-width: 0; }
+/* The name gives way to the frame with an ellipsis; the unverified mark never does. */
+.reel-pin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.reel-pin-mark { flex: none; }
 .reel-pin--label i { background: var(--reel-accent); }
 /* Safety rail (protocol 9): the same dashed amber as .plot-pin.is-critical; the text says "unverified". */
 .reel-pin.is-unverified i { width: 10px; height: 10px; background: transparent; border: 2px dashed #ffcd64; box-shadow: none; }
-.reel-pin.is-unverified span { color: #ffcd64; }
+.reel-pin.is-unverified .reel-pin-text { color: #ffcd64; }
+/* Above the photo card (no z-index, later in the frame): the mark is never the part covered. */
+.reel-pin-host--unverified { z-index: 1; }
 .reel-brand { position: absolute; top: 3cqh; right: 5cqw; width: 19cqw; height: auto; z-index: 3; opacity: 0.95; pointer-events: none; filter: drop-shadow(0 0.4cqw 1.2cqw rgba(0, 0, 0, 0.55)); }
 .reel-confetti { position: absolute; left: 50%; top: 42cqh; width: 0; height: 0; pointer-events: none; z-index: 2; }
 .reel-confetti i { position: absolute; width: 1.6cqw; height: 0.9cqw; border-radius: 0.2cqw; will-change: transform, opacity; }

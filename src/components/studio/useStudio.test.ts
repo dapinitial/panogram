@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Trip } from "@/lib/db";
 import { rampRoute } from "@/lib/reel/fixtures";
-import { needsStory, reelOf, useStudio } from "./useStudio";
+import { CAPTION_MAX, needsStory, reelOf, useStudio } from "./useStudio";
 
 const s = () => useStudio.getState();
 const mk = (label: string) => ({ lat: 1, lng: 2, label, poiType: "camp" as const });
@@ -36,7 +36,22 @@ describe("useStudio", () => {
   it("needs no story when there is no draft", () => { expect(needsStory(null)).toBe(false); expect(reelOf(null)).toEqual({}); });
   it("opens the markers section when a marker is selected", () => { s().newTrip(); s().addMarker(mk("A")); s().selectMarker(0); expect(s().section).toBe("markers"); expect(s().selectedMarker).toBe(0); });
   it("clears the selection when its marker is removed", () => { s().newTrip(); s().addMarker(mk("A")); s().selectMarker(0); s().removeMarker(0); expect(s().selectedMarker).toBeNull(); });
-  it("shifts the selection down when an earlier marker is removed", () => { s().newTrip(); s().addMarker(mk("A")); s().addMarker(mk("B")); s().selectMarker(1); s().removeMarker(0); expect(s().selectedMarker).toBe(0); s().addMarker(mk("C")); s().removeMarker(1); expect(s().selectedMarker).toBe(0); });
+  it("shifts the selection down when an earlier marker is removed", () => { s().newTrip(); s().addMarker(mk("A")); s().addMarker(mk("B")); s().selectMarker(1); s().removeMarker(0); expect(s().selectedMarker).toBe(0); s().addMarker(mk("C")); s().selectMarker(0); s().removeMarker(1); expect(s().selectedMarker).toBe(0); });
+  it("stores a caption trimmed, at most 80 characters, and drops an empty one", () => {
+    s().newTrip(); s().addMarker(mk("A"));
+    s().patchMarker(0, { caption: "  Sign the book  " }); expect(s().draft!.markers[0].caption).toBe("Sign the book");
+    s().patchMarker(0, { caption: "x".repeat(100) }); expect(s().draft!.markers[0].caption).toHaveLength(CAPTION_MAX);
+    s().patchMarker(0, { caption: "   " }); expect("caption" in s().draft!.markers[0]).toBe(false);
+    s().patchMarker(0, { caption: "Back" }); s().patchMarker(0, { caption: undefined }); expect("caption" in s().draft!.markers[0]).toBe(false);
+  });
+  it("keeps the caption when a marker becomes safety-critical", () => {
+    s().newTrip(); s().addMarker(mk("A")); s().patchMarker(0, { caption: "Two bolts" }); s().patchMarker(0, { poiType: "anchor" });
+    expect(s().draft!.markers[0]).toMatchObject({ poiType: "anchor", caption: "Two bolts" });
+  });
+  it("selects a marker as it is added", () => { s().newTrip(); s().addMarker(mk("A")); expect(s().selectedMarker).toBe(0); s().addMarker(mk("B")); expect(s().selectedMarker).toBe(1); });
+  it("leaves no selection behind after a trip switch, even on a trip with fewer markers", () => {
+    s().newTrip(); s().addMarker(mk("A")); s().addMarker(mk("B")); s().selectMarker(1); s().newTrip(); expect(s().selectedMarker).toBeNull();
+  });
   it("opens a trip saved by the old Studio", () => { const old = { id: "1", slug: "a", title: "A", region: "", route: rampRoute(), markers: [{ lat: 1, lng: 2, label: "L", poiType: "camp" }], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: true, fly: { intro: "space" }, createdAt: "" } as Trip; s().selectTrip(old); expect(reelOf(s().draft)).toEqual({}); expect(needsStory(s().draft)).toBe(true); expect(s().draft!.fly.intro).toBe("space"); });
   it("selecting or starting a trip resets the ui but keeps the view", () => {
     s().newTrip(); s().setView("reel"); s().patch({ title: "x" }); s().setError("boom"); s().setPlaying(true); s().selectMarker(0);
