@@ -11,7 +11,8 @@ import { hasRoute, useStudio } from "./useStudio";
 
 // Markers: click-to-add on the map, drag a pin to move it (TripGlobe reports the move), and
 // the list of markers, each one of the reel's beats (MarkerRow edits one). `onPick` selects a
-// marker; in Reel view the shell also moves the playhead to it.
+// marker; while a reel is on the stage (Reel view, or Fly-by view with Reel style on) the shell
+// also moves the playhead to it. Placing markers shows the globe, since that is where they go.
 
 type Props = { onEditOnMap: () => void; onPick: (i: number) => void };
 

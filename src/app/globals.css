@@ -1762,6 +1762,8 @@ a.who:hover .handle { color: var(--ink); }
 
   .st-reel-stage { inset: calc(var(--st-top-end) + var(--st-gap)) calc(var(--sa-r) + 8px) var(--st-dock) calc(var(--sa-l) + 8px); }
   .st[data-panel="open"] .st-reel-stage { bottom: calc(var(--st-dock) + var(--st-sheet-h) + var(--st-gap)); }
+  /* While alerts show, the film starts below them (their height from alerts-height.ts), so none covers its top. */
+  .st:has(> .st-alerts:not(:empty)) .st-reel-stage { top: calc(var(--st-top-end) + var(--st-gap) * 2 + var(--st-alerts-h, 0px)); }
   /* A stage under 320 px with no sheet open (a small phone with the browser's bars showing) says why it is empty. */
   @container (max-height: 319.98px) { .st[data-panel="closed"] .st-reel-short { display: grid; } }
 }

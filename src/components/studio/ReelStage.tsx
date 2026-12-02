@@ -18,9 +18,11 @@ const NO_SETTINGS: ReelConfig = {};
 type Props = {
   draft: Draft; usable: boolean; playhead: Playhead; playing: boolean;
   onReady: NonNullable<TripReelProps["onReady"]>; onEnded: () => void; onStoryChosen: () => void;
+  /** The story prompt's "enter the date and times": Reel view's Look, where those fields are. */
+  onStoryLook: () => void;
 };
 
-export default function ReelStage({ draft, usable, playhead, playing, onReady, onEnded, onStoryChosen }: Props) {
+export default function ReelStage({ draft, usable, playhead, playing, onReady, onEnded, onStoryChosen, onStoryLook }: Props) {
   return (
     <div className="st-reel-stage">
       <div className="st-reel-frame">
@@ -29,7 +31,7 @@ export default function ReelStage({ draft, usable, playhead, playing, onReady, o
           <TripReel route={draft.route} markers={draft.markers} title={draft.title || "Untitled trip"} region={draft.region}
             color={draft.color} config={draft.fly.reel ?? NO_SETTINGS} flyPitch={draft.fly.pitch} mode="studio" playhead={playhead} playing={playing}
             showPlaceholderCards onReady={onReady} onEnded={onEnded} />
-          {needsStory(draft) && <StoryPrompt onChosen={onStoryChosen} />}
+          {needsStory(draft) && <StoryPrompt onChosen={onStoryChosen} onLook={onStoryLook} />}
         </>) : (
           <p className="st-reel-why" role="status">{routeBlocker(draft.route, draft.fly.reel?.span ?? REEL_DEFAULTS.span)}</p>
         )}

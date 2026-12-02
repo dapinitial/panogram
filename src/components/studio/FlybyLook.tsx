@@ -4,11 +4,13 @@ import type { IntroLevel, LightPreset } from "@/lib/fly-tour";
 import CameraPills from "./CameraPills";
 import { Field, Pills, Toggle } from "./controls";
 import ReelStyleSwitch from "./ReelStyleSwitch";
+import { embedPlaysReel } from "./reel-style";
 import { useStudio } from "./useStudio";
 
 // Look (Fly-by view): "Reel style" first (the stage then shows the film the embed plays, reel-style.ts),
 // then the fly-by's five settings, exactly as the old Studio had them, with the same defaults the fly-by
-// engine assumes when a setting is unset. With Reel style on, only the angle applies (the Fly-by camera's).
+// engine assumes when a setting is unset. While the embed plays the reel (Reel style on, a route it can film), only
+// the angle applies (the Fly-by camera's); a route it cannot film plays the fly-by, so its settings show.
 
 const INTROS: { id: IntroLevel; label: string }[] = [
   { id: "space", label: "Space" }, { id: "continent", label: "Continent" },
@@ -23,12 +25,12 @@ const PACES: { id: number; label: string }[] = [
 ];
 
 export default function FlybyLook() {
-  const fly = useStudio((s) => s.draft?.fly);
+  const draft = useStudio((s) => s.draft), fly = draft?.fly;
   const patchFly = useStudio((s) => s.patchFly);
-  if (!fly) return <p className="st-hint">Open a trip to set up its fly-by.</p>;
+  if (!draft || !fly) return <p className="st-hint">Open a trip to set up its fly-by.</p>;
   const pitch = fly.pitch ?? 62;
   const sweep = fly.sunSweep !== false;
-  const reelStyle = fly.reel?.defaultView === "reel";
+  const reelStyle = embedPlaysReel(draft);
   const tilt = (
     <Field label={`Camera tilt · ${pitch}°`}>
       <input type="range" className="st-range" min={45} max={78} value={pitch} onChange={(e) => patchFly({ pitch: Number(e.target.value) })} />

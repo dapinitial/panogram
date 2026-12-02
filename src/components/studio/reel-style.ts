@@ -18,9 +18,26 @@ type Trip = { route: MapRoutePoint[][]; fly: { reel?: ReelConfig } };
  */
 export function stageFor(view: StudioView, draft: Trip | null, addMode: boolean): Stage {
   if (view === "reel") return "reel-tall";
+  return embedPlaysReel(draft) && !addMode ? "reel-wide" : "globe";
+}
+
+/** What the trip's embed plays: the reel with Reel style on and a route it can film; otherwise the fly-by. */
+export function embedPlaysReel(draft: Trip | null): boolean {
   const reel = draft?.fly.reel;
-  if (!draft || reel?.defaultView !== "reel" || addMode) return "globe";
-  return routeBlocker(draft.route, reel.span ?? REEL_DEFAULTS.span) === null ? "reel-wide" : "globe";
+  return !!draft && reel?.defaultView === "reel" && routeBlocker(draft.route, reel.span ?? REEL_DEFAULTS.span) === null;
+}
+
+/**
+ * Whatever plays (the flight or the reel) belongs to the stage it plays on: when the stage changes kind
+ * (a view switch, "+ Add marker" over the Fly-by view's reel, a route the reel cannot film), it stops.
+ */
+export function stageStopsPlayback(before: Stage, after: Stage): boolean {
+  return before !== after;
+}
+
+/** The story prompt's way to the date and time fields, which live in Reel view's Look. */
+export function storyLookText(view: StudioView): string {
+  return view === "reel" ? "or enter the date and times in Look" : "or enter the date and times in Reel view's Look";
 }
 
 /**

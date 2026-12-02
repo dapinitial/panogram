@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TripGlobe from "@/components/TripGlobe";
 import type { MapRoutePoint } from "@/lib/db";
 import { markerBeat } from "@/lib/reel/beats";
@@ -11,7 +11,7 @@ import { track } from "@/lib/telemetry";
 import { useIdleReveal } from "@/lib/use-idle-reveal";
 import FlybyBar from "./FlybyBar";
 import ReelStage from "./ReelStage";
-import { stageFor } from "./reel-style";
+import { stageFor, stageStopsPlayback } from "./reel-style";
 import StudioInspector from "./StudioInspector";
 import StudioRail from "./StudioRail";
 import StudioTimeline, { SEEK_INTO_S, type ReelInfo } from "./StudioTimeline";
@@ -21,13 +21,14 @@ import { hasRoute, needsStory, useStudio, type StudioView } from "./useStudio";
 import { useRouteDrop } from "./useRouteDrop";
 import { useEmbedChange } from "./useEmbedChange";
 import { useStudioActions } from "./useStudioActions";
+import { alertsHeightRef } from "./alerts-height";
 
 // The Studio: the trip's map full-bleed behind floating glass panels (top bar, icon
 // rail, one inspector, bottom bar). State lives in useStudio; network calls in useStudioActions.
 // Reel view: the 9:16 reel over the dimmed map (ReelStage) and its timeline; Fly-by view with Reel
 // style on: the same reel filling the stage (reel-style.ts, `stage`). The store's `playing` is the
-// flight or the reel, whichever is on the stage; switching view or stage stops either (a reel covering
-// the globe also bumps its stop token, so a flight never runs on underneath).
+// flight or the reel, whichever is on the stage; any change of stage stops either (reel-style.ts; a reel
+// covering the globe also bumps its stop token, so a flight never runs on underneath).
 //
 // Guards kept from the old Studio: unsaved-changes prompt before switching trip,
 // `beforeunload` while dirty, a global error toast, LIVE warnings before delete and
@@ -66,6 +67,9 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const stage = stageFor(view, draft, addMode), reelOn = stage !== "globe"; // the globe, or a reel on the stage
 
   useEffect(() => { refresh(); refreshEditors(); }, [refresh, refreshEditors]);
+  // Whatever plays belongs to its stage: a new stage (here "+ Add marker" over a playing reel too) stops it.
+  const lastStage = useRef(stage);
+  useEffect(() => { if (stageStopsPlayback(lastStage.current, stage) && useStudio.getState().playing) setPlaying(false); lastStage.current = stage; }, [stage, setPlaying]);
 
   // A route dropped on a trip that has one waits for the editor's answer: a drop is far easier to
   // make by accident than the file picker, and the trip may be live. Tied to the trip it was dropped
@@ -152,13 +156,13 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
 
       {reelOn && draft && routed && (
         <ReelStage draft={draft} usable={usable} playhead={playhead} playing={playing}
-          onReady={onReelReady} onEnded={onReelEnded} onStoryChosen={playFromStart} />
+          onReady={onReelReady} onEnded={onReelEnded} onStoryChosen={playFromStart} onStoryLook={() => { changeView("reel"); openSection("look"); }} />
       )}
 
       <StudioTopBar onView={changeView} />
 
       {(pendingNav || askReplace || error || embedChange) && (
-        <div className="st-alerts">
+        <div className="st-alerts" ref={alertsHeightRef}>
           {embedChange && section !== "share" && !(section === "look" && view === "flyby") && <div className="st-unsaved st-glass" role="alert"><span>{embedChange}</span></div>}
           {pendingNav && (
             <div className="st-unsaved st-glass" role="alertdialog" aria-label="Unsaved changes">
