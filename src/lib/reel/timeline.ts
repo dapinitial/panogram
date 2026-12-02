@@ -46,9 +46,11 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
   const total = track.totalM;
 
   // ── Light: the real sun when the day is known, otherwise the chosen story (day when none was chosen).
-  const realDay = hasRealDay(config);
+  // The zone is guessed once, from where the route starts (clock.ts), so the sun never jumps an hour
+  // mid-reel; the sun's position still follows the head.
+  const realDay = hasRealDay(config), startLng = track.points[0].lng;
   const sunAt = (p: number, at: TrackPoint) => {
-    const s = sunPosition(instantAt(config, p, at.lng)!, at.lat, at.lng);
+    const s = sunPosition(instantAt(config, p, startLng)!, at.lat, at.lng);
     return { altDeg: s.altitude * DEG, azDeg: s.azimuth * DEG };
   };
   const climbTod = (p: number) => realDay ? todFromSunAltitude(sunAt(p, pointAt(track, p * total)).altDeg) : todForStory(config.story ?? "day", p);

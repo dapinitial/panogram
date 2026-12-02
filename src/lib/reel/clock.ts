@@ -53,10 +53,18 @@ export function clockLabel(cfg: Times, u: number): string | null {
   return `${h % 12 || 12}:${String(whole % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
-/** The UTC instant at progress `u`. Without a zone from the editor, guess it from longitude. */
-export function instantAt(cfg: ReelConfig, u: number, lng: number): Date | null {
+/**
+ * The mountain's offset from UTC in minutes: the editor's, or else one guess for the whole reel from
+ * the longitude where the route starts (`startLng`), in whole hours. The guess knows nothing of borders
+ * or daylight saving, so it can be an hour out. The engine and the Studio's Look panel both use this.
+ */
+export function utcOffsetMin(cfg: Pick<ReelConfig, "utcOffsetMin">, startLng: number | undefined): number {
+  return cfg.utcOffsetMin ?? (startLng === undefined ? 0 : Math.round(startLng / 15) * 60 || 0); // `|| 0`: never -0
+}
+
+/** The UTC instant at progress `u`, in the zone utcOffsetMin gives for a route starting at `startLng`. */
+export function instantAt(cfg: ReelConfig, u: number, startLng: number): Date | null {
   const day = parseDate(cfg.date), m = minutesAt(cfg, u);
   if (!day || m === null) return null;
-  const offset = cfg.utcOffsetMin ?? Math.round(lng / 15) * 60;
-  return new Date(Date.UTC(day[0], day[1] - 1, day[2]) + (m - offset) * 60000);
+  return new Date(Date.UTC(day[0], day[1] - 1, day[2]) + (m - utcOffsetMin(cfg, startLng)) * 60000);
 }

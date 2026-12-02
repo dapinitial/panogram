@@ -1,7 +1,7 @@
 "use client";
 
 import type { IntroLevel } from "@/lib/fly-tour";
-import { hasRealDay } from "@/lib/reel/clock";
+import { hasRealDay, utcOffsetMin } from "@/lib/reel/clock";
 import { LONG_REEL_S } from "@/lib/reel/timeline";
 import { REEL_DEFAULTS, type ReelConfig, type ReelStory } from "@/lib/reel/types";
 import { Field, Pills, Stat, Toggle } from "./controls";
@@ -45,8 +45,8 @@ export default function ReelLook({ info }: { info: ReelInfo | null }) {
   // An emptied text field unsets its setting instead of saving "".
   const text = (k: "date" | "startClock" | "summitClock" | "kicker") => (e: React.ChangeEvent<HTMLInputElement>) =>
     patchReel({ [k]: e.target.value === "" ? undefined : e.target.value });
-  const lng = draft.route.flat()[0]?.lng;
-  const guessMin = lng === undefined ? 0 : Math.round(lng / 15) * 60;
+  // The same zone the reel uses: the editor's, or the one guess from where the route starts.
+  const zoneMin = utcOffsetMin(r, draft.route.flat()[0]?.lng);
   const realDay = hasRealDay(r);
   const missing = missingTime(r);
   const beats = info?.beats.filter((b) => !b.id.startsWith("placeholder-")).length;
@@ -76,11 +76,13 @@ export default function ReelLook({ info }: { info: ReelInfo | null }) {
     {missing && <p className="st-warn">{missing}</p>}
     {r.date && !r.startClock && !r.summitClock && <p className="st-hint">With the date, enter both times to light the reel by the real sun.</p>}
     <Field label="Time zone of the mountain">
-      <select className="st-select" value={r.utcOffsetMin ?? guessMin} onChange={(e) => patchReel({ utcOffsetMin: Number(e.target.value) })}>
+      <select className="st-select" value={zoneMin} onChange={(e) => patchReel({ utcOffsetMin: Number(e.target.value) })}>
         {OFFSETS.map((m) => <option key={m} value={m}>{utc(m)}</option>)}
       </select>
     </Field>
-    {r.utcOffsetMin === undefined && <p className="st-hint">Guessed from the route&apos;s longitude. Used with the date to place the sun.</p>}
+    {r.utcOffsetMin === undefined && (
+      <p className="st-hint">A guess from where the route starts, in whole hours. It does not know about daylight saving or borders, so check it: it places the sun with the date.</p>
+    )}
 
     <Field label="Weather" group>
       <Pills label="Weather" value={r.weather ?? REEL_DEFAULTS.weather} options={WEATHER} onChange={set("weather")} />

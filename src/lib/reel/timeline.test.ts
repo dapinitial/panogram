@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { TripMarker } from "@/lib/db";
 import { rampRoute } from "./fixtures";
+import { sunPosition } from "@/lib/sun";
 import { fitZoom } from "./camera";
+import { minutesAt, utcOffsetMin } from "./clock";
 import { buildTimeline, LONG_REEL_S } from "./timeline";
 import { buildTrack, pointAt } from "./track";
 import type { ReelCamera, ReelConfig, ReelFrame, Timeline } from "./types";
@@ -28,6 +30,25 @@ describe("buildTimeline", () => {
   it("has no lamps and no night for a day story", () => { const tl = build({ story: "day" }); expect(tl.frame(20).tod).toBe(1); expect(tl.frame(20).lamps).toEqual([]); expect(tl.beats.some((b) => b.text === "Headlamps on")).toBe(false); });
   it("defaults to day when no story was chosen", () => expect(build().frame(20).tod).toBe(1)); // nothing shown that nobody chose
   it("follows the real sun when the day is known", () => { const tl = build({ date: "2026-07-14", startClock: "01:00", summitClock: "07:05", utcOffsetMin: -360 }); expect(tl.frame(7).tod).toBe(0); expect(tl.frame(7).sunAzimuthDeg).not.toBeNull(); expect(tl.frame(6).hud.clock).toBe("1:00 AM"); expect(tl.frame(tl.totalS - 11).tod).toBeGreaterThan(0.7); });
+  // I2: one guess for the whole reel, from where the route starts; the head crossing 112.5° W must not move the sun an hour.
+  it("keeps one time zone for the whole reel, the one the Studio shows", () => {
+    const west = [Array.from({ length: 101 }, (_, i) => ({ lat: 40, lng: -112.4 - i * 0.002, ele: 2000 + i * 10 }))];
+    const t2 = buildTrack(west, "to-high-point")!;
+    const cfg: ReelConfig = { date: "2026-07-14", startClock: "06:00", summitClock: "12:00" };
+    const tl = buildTimeline({ track: t2, markers: [], config: cfg });
+    const shown = utcOffsetMin(cfg, west.flat()[0].lng); // what the Look panel shows
+    expect(shown).toBe(-420);
+    let checked = 0;
+    for (let s = 0; s <= tl.totalS; s += 0.5) {
+      const f = tl.frame(s);
+      if (f.phase !== "climb") continue;
+      const p = f.hud.walkedM / t2.totalM;
+      const at = new Date(Date.UTC(2026, 6, 14) + (minutesAt(cfg, p)! - shown) * 60000);
+      expect(f.sunAzimuthDeg!, `t=${s} lng=${f.head.lng.toFixed(3)}`).toBeCloseTo((sunPosition(at, f.head.lat, f.head.lng).azimuth * 180) / Math.PI, 3);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(50);
+  });
   it("shows no clock without times", () => expect(build({ story: "alpine-start" }).frame(20).hud.clock).toBeNull());
   it("gives every beat a time inside the reel, in order", () => { const tl = build({}, [mk(0.3, ["a"]), mk(0.6, [], { caption: "Rest" })]); const ts = tl.beats.filter((b) => b.kind !== "landmark").map((b) => b.t); expect(ts).toEqual([...ts].sort((a, b) => a - b)); expect(Math.max(...ts)).toBeLessThan(tl.totalS); });
   it("reports numbers a HUD can print", () => { const f = build().frame(26); for (const v of Object.values({ ...f.hud, clock: 0 })) expect(Number.isFinite(v as number)).toBe(true); });
