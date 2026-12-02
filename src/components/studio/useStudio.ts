@@ -35,7 +35,7 @@ export type StudioState = {
   setTrips(t: Trip[]): void; patch(p: Partial<Draft>): void; patchFly(p: Partial<FlyConfig>): void; patchReel(p: Partial<ReelConfig>): void;
   patchMarker(i: number, p: Partial<TripMarker>): void; addMarker(m: TripMarker): void; removeMarker(i: number): void;
   applyImport(plot: AtlasPlot): void;
-  addPhotos(photos: GeoPhoto[], openedAt: number, to?: PhotoTo): { placed: number } | null;
+  addPhotos(photos: GeoPhoto[], openedAt: number, to?: PhotoTo): { placed: number; full: number } | null;
   movePhoto(from: PhotoFrom, to: PhotoTo, at?: number): boolean; removePhoto(from: PhotoFrom): void; editPhotos<R extends PhotoEdit>(fn: (d: Draft) => R | null): R | null;
   guarded(fn: () => void): void; confirmNav(): void; cancelNav(): void;
   selectTrip(t: Trip): void; newTrip(): void; loadDemo(): void;
@@ -150,7 +150,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (!d || s.opened !== openedAt || !photos.length) return null;
       const r = photo.addPhotos(d, photos, to);
       applyPhotos(r);
-      return { placed: r.placed };
+      return { placed: r.placed, full: r.full };
     },
     // False when it cannot move (a full marker, or no such photo), so the caller can say so.
     movePhoto: (from, to, at) => !!get().editPhotos((d) => photo.movePhoto(d, from, to, at)),

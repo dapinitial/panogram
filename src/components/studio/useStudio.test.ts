@@ -152,7 +152,7 @@ describe("useStudio photos", () => {
 
   it("places photos by position, sends the rest to Unplaced, and marks the draft unsaved", () => {
     s().selectTrip(trip("a"));
-    expect(s().addPhotos([at(0.4, "a"), { url: "b" }], s().opened)).toEqual({ placed: 1 });
+    expect(s().addPhotos([at(0.4, "a"), { url: "b" }], s().opened)).toEqual({ placed: 1, full: 0 });
     expect(s().draft!.markers).toHaveLength(1); expect(photos(0)).toEqual(["a"]); expect(tray()).toEqual(["b"]); expect(s().dirty).toBe(true);
   });
   // The guard against a trip switch mid-upload: the finished photos never land on the newly opened trip.
@@ -166,7 +166,7 @@ describe("useStudio photos", () => {
   it("adds photos to one marker up to eight, the overflow to Unplaced", () => {
     s().selectTrip(trip("a")); s().addMarker({ lat: 0, lng: 0, label: "Far", poiType: "camp", photos: ["x"] });
     const nine = Array.from({ length: 9 }, (_, i) => ({ url: `p${i}` }));
-    expect(s().addPhotos(nine, s().opened, 0)).toEqual({ placed: 7 });
+    expect(s().addPhotos(nine, s().opened, 0)).toEqual({ placed: 7, full: 2 });
     expect(photos(0)).toEqual(["x", "p0", "p1", "p2", "p3", "p4", "p5", "p6"]); expect(tray()).toEqual(["p7", "p8"]);
   });
   it("moves a tray photo onto a marker, and refuses a full one", () => {

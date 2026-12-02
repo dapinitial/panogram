@@ -36,7 +36,7 @@ export function placementTracks(route: MapRoutePoint[][]): Track[] {
 }
 
 /** The nearest point on any of the tracks to a position. */
-function nearestOnAny(tracks: Track[], lat: number, lng: number): { track: Track; p: number; distM: number } | null {
+export function nearestOnAny(tracks: Track[], lat: number, lng: number): { track: Track; p: number; distM: number } | null {
   let best: { track: Track; p: number; distM: number } | null = null;
   for (const track of tracks) {
     const n = nearestOnTrack(track, lat, lng);
@@ -50,12 +50,12 @@ function nearestOnAny(tracks: Track[], lat: number, lng: number): { track: Track
  * it (markers this call created included); otherwise it makes a `{ label: "Photo", poiType: "other" }`
  * marker at the nearest point on the route (any of its segments). No position (or half of one), or off the route: unplaced.
  * A marker that already holds MAX_PHOTOS_PER_MARKER sends the photo to unplaced rather than
- * starting a second marker beside it. Existing markers are never moved, renamed or retyped, and
- * the inputs are not mutated.
+ * starting a second marker beside it (those are also listed in `full`, so the editor can be told
+ * why). Existing markers are never moved, renamed or retyped, and the inputs are not mutated.
  */
-export function placePhotos(tracks: Track[], markers: TripMarker[], photos: GeoPhoto[]): { markers: TripMarker[]; unplaced: string[] } {
+export function placePhotos(tracks: Track[], markers: TripMarker[], photos: GeoPhoto[]): { markers: TripMarker[]; unplaced: string[]; full: string[] } {
   const out = markers.slice(); // rows are copied only when a photo lands on them
-  const unplaced: string[] = [];
+  const unplaced: string[] = [], full: string[] = [];
   for (const ph of photos) {
     const { lat, lng } = ph;
     if (lat === undefined || lng === undefined || !Number.isFinite(lat) || !Number.isFinite(lng)) { unplaced.push(ph.url); continue; }
@@ -67,10 +67,10 @@ export function placePhotos(tracks: Track[], markers: TripMarker[], photos: GeoP
       const at = pointAt(near.track, near.p * near.track.totalM);
       out.push({ lat: at.lat, lng: at.lng, label: "Photo", poiType: "other", photos: [ph.url] });
     } else if ((out[best].photos?.length ?? 0) >= MAX_PHOTOS_PER_MARKER) {
-      unplaced.push(ph.url);
+      unplaced.push(ph.url); full.push(ph.url);
     } else {
       out[best] = { ...out[best], photos: [...(out[best].photos ?? []), ph.url] };
     }
   }
-  return { markers: out, unplaced };
+  return { markers: out, unplaced, full };
 }

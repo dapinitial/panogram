@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
-import { hereAt, type Place } from "@/lib/reel/here";
+import { hereOnRoute, type Place } from "@/lib/reel/here";
 import { PHOTO_TYPES } from "@/lib/photo-types";
 import type { Playhead } from "@/lib/reel/playhead";
 import { MAX_PHOTOS_PER_MARKER } from "@/lib/reel/types";
@@ -37,6 +37,7 @@ export const HereContext = createContext<Here | null>(null);
 export const useHere = () => useContext(HereContext);
 
 const FULL = `That marker already has ${MAX_PHOTOS_PER_MARKER} photos, the most one can hold.`;
+const OFF_ROUTE = "That place is not on the route, so the photo is in Unplaced.";
 
 export function useAddHere(playhead: Playhead, info: ReelInfo | null, onView: (v: StudioView) => void): Here {
   // The photo whose moment to show once the reel reports its new timeline (it is rebuilt by the add):
@@ -81,7 +82,7 @@ export function useAddHere(playhead: Playhead, info: ReelInfo | null, onView: (v
       let t = playhead.now();
       // The empty card's moment is its own beat's, wherever in its window the playhead is.
       if (source === "card") t = [...info.beats].reverse().find((b) => b.kind === "photo" && b.t <= t + 0.05)?.t ?? t;
-      const here = hereAt(info, t), openedAt = st.opened;
+      const here = hereOnRoute(info, t, st.draft.route), openedAt = st.opened; // on a real segment, never over a gap
       if (!picker.current) {
         const input = document.createElement("input");
         Object.assign(input, { type: "file", multiple: true, accept: PHOTO_TYPES.join(","), hidden: true });
@@ -104,11 +105,11 @@ export function useAddHere(playhead: Playhead, info: ReelInfo | null, onView: (v
       const st = useStudio.getState();
       if (!info || !st.draft) return;
       pause();
-      const at = hereAt(info, t ?? playhead.now());
+      const at = hereOnRoute(info, t ?? playhead.now(), st.draft.route);
       const url = "tray" in from ? st.draft.fly.reel?.unplacedPhotos?.[from.tray] : st.draft.markers[from.marker]?.photos?.[from.index];
       const r = st.editPhotos((d) => placePhotoAt(d, from, at));
       if (!r) return;
-      if (r.marker === null) st.setError(FULL);
+      if (r.why) st.setError(r.why === "full" ? FULL : OFF_ROUTE); // the placement's own reason, never guessed
       track("trip_photo_place", { props: { how } });
       shown(r, url, st.opened);
     },

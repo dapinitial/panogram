@@ -10,7 +10,7 @@ import { forgetMissing, keepPending } from "./pending-photos";
 import { photoUrls } from "./photo-save";
 import { dropTarget } from "./photo-edit";
 import { usePhotoJobs } from "./photo-jobs";
-import { addedText, capText, failedText } from "./photo-words";
+import { addedText, capText, failedText, STILL_ADDING } from "./photo-words";
 import { useStudio } from "./useStudio";
 
 // The one way photos come into a trip, whatever started it: the Markers panel's box, a marker's box,
@@ -62,6 +62,7 @@ export async function addPhotoFiles(files: File[], to: AddTarget, from: AddFrom,
   const openedAt = start.opened;
   jobs.setState({ adding: { done: 0, total, opened: openedAt }, note: null });
   const prepared = await prepareAll(take, to === "gps", (done) => jobs.setState({ adding: { done, total, opened: openedAt } }));
+  const again = jobs.getState().again; // another add came meanwhile: the result line says so
   jobs.setState({ adding: null, again: false });
 
   const st = useStudio.getState();
@@ -81,8 +82,7 @@ export async function addPhotoFiles(files: File[], to: AddTarget, from: AddFrom,
   forgetMissing(after ? photoUrls(after) : []);
   if (!res || !after) return null;
 
-  const single = typeof to === "object"; // one marker or one place: whatever went to Unplaced did not fit there
-  const text = [note, capText(files.length, MAX_ADD), addedText(kept.length, res.placed, single)].filter(Boolean).join(" ");
+  const text = [note, capText(files.length, MAX_ADD), addedText(kept.length, res.placed, res.full), again && STILL_ADDING].filter(Boolean).join(" ");
   jobs.setState({ note: { text, opened: openedAt } });
   // Counts only: never a file name, a URL or a position.
   track("trip_photo_add", { props: { count: kept.length, placed: res.placed, from } });

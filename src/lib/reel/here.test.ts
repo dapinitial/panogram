@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TripMarker } from "../db";
 import { distanceM } from "../geo";
 import { rampRoute } from "./fixtures";
-import { hereAt, photosAt } from "./here";
+import { hereAt, hereOnRoute, photosAt } from "./here";
 import { placePhotos, placementTracks } from "./photo-place";
 import { buildTimeline } from "./timeline";
 import { buildTrack, nearestOnTrack, pointAt } from "./track";
@@ -36,6 +36,44 @@ describe("the place on the route the playhead is at", () => {
   });
 });
 
+describe("here, on a route with a gap between its segments", () => {
+  // Due north 5 km, then a 3 km gap east (a drive), then due north 5 km more: the filmed line crosses
+  // the gap straight, 1.5 km from either segment at its middle.
+  const northM = (lat0: number, lng: number, n: number, e0: number, e1: number) =>
+    Array.from({ length: n }, (_, i) => ({ lat: lat0 + (i * 100) / 111320, lng, ele: e0 + ((e1 - e0) * i) / (n - 1) }));
+  const a = northM(19, -97, 51, 3000, 4000);
+  const eastLng = -97 + 3000 / (111320 * Math.cos((19.045 * Math.PI) / 180));
+  const b = northM(a[50].lat, eastLng, 51, 4000, 5000);
+  const gapRoute = [a, b];
+  const gapTl = buildTimeline({ track: buildTrack(gapRoute, "to-high-point")!, markers: [], config: { story: "day", opening: "region" } });
+  const climb = gapTl.phases.find((p) => p.label === "Climb")!.t, summit = gapTl.phases.find((p) => p.label === "Summit")!.t;
+  const samples = Array.from({ length: 80 }, (_, i) => climb + ((summit - climb) * i) / 79);
+
+  it("the filmed head does cross the gap, off any segment (why snapping is needed)", () => {
+    const tracks = placementTracks(gapRoute);
+    const off = samples.filter((t) => { const h = hereAt(gapTl, t); return Math.min(...tracks.map((tr) => nearestOnTrack(tr, h.lat, h.lng).distM)) > 150; });
+    expect(off.length).toBeGreaterThan(0);
+  });
+
+  it("is always a point on a real segment, so a photo placed here never goes to Unplaced for being off the route", () => {
+    const tracks = placementTracks(gapRoute);
+    for (const t of samples) {
+      const h = hereOnRoute(gapTl, t, gapRoute);
+      expect(Math.min(...tracks.map((tr) => nearestOnTrack(tr, h.lat, h.lng).distM))).toBeLessThan(0.5);
+      expect(placePhotos(tracks, [], photosAt(["x"], h)).unplaced).toEqual([]);
+    }
+  });
+
+  it("is the head itself wherever the head is on the route", () => {
+    const t = climb + 2, h = hereAt(gapTl, t), s = hereOnRoute(gapTl, t, gapRoute);
+    expect(distanceM(h.lat, h.lng, s.lat, s.lng)).toBeLessThan(0.5);
+  });
+
+  it("is the head as it is when there is no route to snap to", () => {
+    expect(hereOnRoute(tl, at("Climb") + 10, [])).toEqual(hereAt(tl, at("Climb") + 10));
+  });
+});
+
 describe("photos added here", () => {
   it("go to that place whatever their own GPS says", () => {
     expect(photosAt(["a", "b"], { lat: 1, lng: 2 })).toEqual([{ url: "a", lat: 1, lng: 2 }, { url: "b", lat: 1, lng: 2 }]);
@@ -62,5 +100,12 @@ describe("photos added here", () => {
     const r = place([], urls, at("Climb") + 12);
     expect(r.markers[0].photos).toHaveLength(MAX_PHOTOS_PER_MARKER);
     expect(r.unplaced).toEqual(["p8", "p9"]);
+    expect(r.full).toEqual(["p8", "p9"]);
+  });
+
+  it("say which went to Unplaced because a marker was full, and only those", () => {
+    const r = placePhotos(placementTracks(route), [], [{ url: "none" }, { url: "far", lat: 25, lng: -97 }]);
+    expect(r.unplaced).toEqual(["none", "far"]);
+    expect(r.full).toEqual([]);
   });
 });

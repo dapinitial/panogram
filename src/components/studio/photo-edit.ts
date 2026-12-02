@@ -57,21 +57,21 @@ export function dropTarget(markers: TripMarker[], dropped: TripMarker | undefine
   return i < 0 ? "tray" : i;
 }
 
-/** A drop's results: onto marker `to` (up to the limit), all to Unplaced, or placed by position; whatever does not fit goes to Unplaced. */
-export function addPhotos(d: Draft, photos: GeoPhoto[], to?: PhotoTo): PhotoEdit & { placed: number } {
+/** A drop's results: onto marker `to` (up to the limit), all to Unplaced, or placed by position; whatever does not fit goes to Unplaced (`full` counts those that went there because a marker was full). */
+export function addPhotos(d: Draft, photos: GeoPhoto[], to?: PhotoTo): PhotoEdit & { placed: number; full: number } {
   const urls = photos.map((p) => p.url);
   const target = to === undefined || to === "tray" ? undefined : d.markers[to];
-  let placed: { markers: TripMarker[]; unplaced: string[] };
+  let placed: { markers: TripMarker[]; unplaced: string[]; full: string[] };
   if (to === "tray") {
-    placed = { markers: d.markers, unplaced: urls };
+    placed = { markers: d.markers, unplaced: urls, full: [] };
   } else if (target) {
     const room = Math.max(0, MAX_PHOTOS_PER_MARKER - (target.photos?.length ?? 0));
-    placed = { markers: d.markers.map((m) => (m === target ? withPhotos(m, [...(m.photos ?? []), ...urls.slice(0, room)]) : m)), unplaced: urls.slice(room) };
+    placed = { markers: d.markers.map((m) => (m === target ? withPhotos(m, [...(m.photos ?? []), ...urls.slice(0, room)]) : m)), unplaced: urls.slice(room), full: urls.slice(room) };
   } else {
     placed = placePhotos(placementTracks(d.route), d.markers, photos); // no route: every photo is unplaced
   }
   const next = { ...d, markers: placed.markers };
-  return { draft: placed.unplaced.length ? withTray(next, [...trayOf(d), ...placed.unplaced]) : next, removed: [], placed: photos.length - placed.unplaced.length };
+  return { draft: placed.unplaced.length ? withTray(next, [...trayOf(d), ...placed.unplaced]) : next, removed: [], placed: photos.length - placed.unplaced.length, full: placed.full.length };
 }
 
 /**

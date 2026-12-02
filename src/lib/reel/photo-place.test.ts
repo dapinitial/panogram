@@ -13,7 +13,7 @@ describe("placePhotos", () => {
   it("groups photos taken together", () => expect(placePhotos([t], [], [on(0.4, "a"), on(0.4, "b"), on(0.401, "c")]).markers).toHaveLength(1));
   it("does not mutate its input", () => { const m: TripMarker[] = [{ lat: pointAt(t, 4000).lat, lng: -97, label: "Hut", poiType: "camp" }]; placePhotos([t], m, [on(0.4, "a")]); expect(m[0].photos).toBeUndefined(); });
   // Review Focus 2
-  it("leaves a photo with no position unplaced", () => expect(placePhotos([t], [], [{ url: "a" }])).toEqual({ markers: [], unplaced: ["a"] }));
+  it("leaves a photo with no position unplaced", () => expect(placePhotos([t], [], [{ url: "a" }])).toEqual({ markers: [], unplaced: ["a"], full: [] }));
   it("leaves a photo far from the route unplaced", () => expect(placePhotos([t], [], [on(0.4, "a", 0.05)]).unplaced).toEqual(["a"]));
   it("never puts more than eight on a marker", () => { const r = placePhotos([t], [], Array.from({ length: 11 }, (_, i) => on(0.4, `p${i}`))); expect(r.markers[0].photos).toHaveLength(8); expect(r.unplaced).toEqual(["p8", "p9", "p10"]); });
   it("ignores a half position", () => expect(placePhotos([t], [], [{ url: "a", lat: 19.02 }]).unplaced).toEqual(["a"]));

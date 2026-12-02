@@ -3,12 +3,19 @@ import { MAX_PHOTOS_PER_MARKER } from "@/lib/reel/types";
 
 const photos = (n: number) => `${n} ${n === 1 ? "photo" : "photos"}`;
 
-/** Where an add's photos went. `full`: they were all sent to one place, so any in Unplaced did not fit there. */
-export function addedText(added: number, placed: number, full = false): string {
-  const tray = added - placed;
-  const parts = [placed > 0 && `${placed} on the route`, tray > 0 && `${tray} in Unplaced${full ? ` (a marker holds ${MAX_PHOTOS_PER_MARKER})` : ""}`];
+/**
+ * Where an add's photos went. `full`: how many of those in Unplaced are there because a marker was full,
+ * as the placement itself reported; that reason is given for those alone, and no other is guessed.
+ */
+export function addedText(added: number, placed: number, full = 0): string {
+  const tray = added - placed, why = Math.min(full, tray);
+  const reason = why <= 0 ? "" : ` (${why < tray ? `${why} because ` : ""}a marker holds ${MAX_PHOTOS_PER_MARKER})`;
+  const parts = [placed > 0 && `${placed} on the route`, tray > 0 && `${tray} in Unplaced${reason}`];
   return `${photos(added)} added: ${parts.filter(Boolean).join(", ")}.`;
 }
+
+/** A second add while one is still running, wherever it came from. */
+export const STILL_ADDING = "Still adding the last photos. Add the others again in a moment.";
 
 /** The note for files past the cap of one add; "" when nothing was left. */
 export function capText(dropped: number, max: number): string {

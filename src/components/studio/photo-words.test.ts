@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedText, capText, failedText, pendingText, uploadFailedText, uploadingText } from "./photo-words";
+import { STILL_ADDING, addedText, capText, failedText, pendingText, uploadFailedText, uploadingText } from "./photo-words";
 
 describe("the words for adding photos", () => {
   it("says where the photos went, singular forms right, no zero parts", () => {
@@ -12,8 +12,17 @@ describe("the words for adding photos", () => {
   });
 
   it("says why photos added to one place went to Unplaced: the marker was full", () => {
-    expect(addedText(10, 8, true)).toBe("10 photos added: 8 on the route, 2 in Unplaced (a marker holds 8).");
-    expect(addedText(3, 3, true)).toBe("3 photos added: 3 on the route.");
+    expect(addedText(10, 8, 2)).toBe("10 photos added: 8 on the route, 2 in Unplaced (a marker holds 8).");
+    expect(addedText(3, 3, 0)).toBe("3 photos added: 3 on the route.");
+  });
+
+  it("gives that reason only for the photos it is true of, never guessed", () => {
+    expect(addedText(4, 1, 0)).toBe("4 photos added: 1 on the route, 3 in Unplaced.");
+    expect(addedText(4, 1, 1)).toBe("4 photos added: 1 on the route, 3 in Unplaced (1 because a marker holds 8).");
+  });
+
+  it("names a second add that came while one was running, wherever it came from", () => {
+    expect(STILL_ADDING).toBe("Still adding the last photos. Add the others again in a moment.");
   });
 
   it("keeps the cap's note and the failure line as they were", () => {

@@ -42,6 +42,14 @@ describe("placing one photo at a place on the route", () => {
     const full = hut(4000, Array.from({ length: MAX_PHOTOS_PER_MARKER }, (_, i) => `p${i}`));
     const r = placePhotoAt(draft([full], ["a"]), { tray: 0 }, at(4000))!;
     expect(r.draft.fly.reel?.unplacedPhotos).toEqual(["a"]); expect(r.marker).toBeNull();
+    expect(r.why).toBe("full");
+  });
+
+  it("says when it went to Unplaced for another reason: the place is not on the route", () => {
+    const r = placePhotoAt(draft([], ["a"]), { tray: 0 }, { lat: 25, lng: -97 })!;
+    expect(r.marker).toBeNull(); expect(r.why).toBe("off-route");
+    const ok = placePhotoAt(draft([], ["a"]), { tray: 0 }, at(4000))!;
+    expect(ok.why).toBeNull();
   });
 
   it("changes nothing for a photo that is not there", () => {
