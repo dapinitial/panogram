@@ -5,7 +5,8 @@ follows the route up to its high point with the trip's markers, captions and pho
 and holds on the top. This folder is the pure half of it: plain functions with no map, no DOM and
 no React, tested by the `*.test.ts` files beside them (`npm test`): every file has its own test
 except `types.ts` (types and defaults) and `fixtures.ts` (test data); `camera.ts`'s poses are
-checked through `timeline.test.ts`, its wide-frame padding in `camera.test.ts`. The drawing half lives in
+checked through `timeline.test.ts`, its wide-frame padding in `camera.test.ts`; the fly-by camera in
+`camera-flyby.test.ts` and `timeline-flyby.test.ts`. The drawing half lives in
 `src/components/reel/`; the Studio's controls for it in `src/components/studio/`.
 
 ## How data flows
@@ -59,13 +60,29 @@ whenever a label's words hide, for any reason, its dot stays (a critical one as 
 is out of the shot or on a showing caption's text. An ordinary label's words and dot may still lie in the HUD's
 empty parts, by the logo and the corners.
 
+## Two cameras
+
+The reel has two cameras, chosen per trip (`camera` in `ReelConfig`, the Look panel's "Camera" pills).
+**Close** (no key, `camera.ts`): low, near the horizon, close behind the climber. **Fly-by** (`"flyby"`,
+`camera-flyby.ts`): the fly-by's own flight from `src/lib/fly-tour.ts`, a steep bird's-eye chase over the head at the
+trip's angle (`fly.pitch`, handed to `buildTimeline` as `flyPitch`, never copied into `fly.reel`), then one slow
+circle above the top that pulls back (the summit phase lasts at least the fly-by's 12.1 s). The opening and title are
+the same for both. **A camera is stateless**: its pose is a function of progress (and the summit's share of time)
+alone. The fly-by smooths its bearing with a running filter; here the heading is a table worked out once from the
+track (`flybyHeading`), so scrubbing and the out-of-order export see what playing sees. Both cameras carry the same
+overlay and the same safety rail.
+
+The Studio's Fly-by view shows what the embed plays: with "Reel style" on, its stage is this reel filling the free
+space (the wide shape of the iframe) with the Fly-by camera chosen, and Reel view shows the same film tall
+(`stageFor` in `src/components/studio/reel-style.ts`).
+
 ## Files
 
 | File | What it does |
 |---|---|
 | `types.ts` | `ReelConfig` (the settings stored in `trip.fly.reel`), its defaults, `ReelFrame`, `Timeline` |
 | `ready.ts` | Whether a saved trip can play with no editor present (a route that climbs and a story or a real day), and if not why, in the editor's words (`reelBlocker`, `routeBlocker`: the one source of those sentences). The public reel pages ask this |
-| `embed-view.ts` | Which film the trip's embed URL plays: `?view=`, then the Studio's "Reel style" switch, and always the fly-by when the trip cannot play a reel; `embedChange`, whether a save would switch a live embed (the Studio warns) |
+| `embed-view.ts` | Which film the trip's embed URL plays: `?view=`, then the Studio's "Reel style" switch, and always the fly-by when the trip cannot play a reel; `embedChange`, whether a save would switch a live embed's film or its reel's camera (the Studio warns) |
 | `track.ts` | Maths on the route: distance, elevation, slope, crossings, steepest stretch, nearest point, heading |
 | `beats.ts` | Markers and automatic captions turned into ordered beats; the 150 m on-route rule |
 | `pacing.ts` | Reel seconds to route progress and back, with the photo holds built in |
@@ -75,6 +92,7 @@ empty parts, by the logo and the corners.
 | `sky.ts` | Sky colours as a function of time of day; each story's light |
 | `clock.ts` | The on-screen clock and the real day, only from times the editor typed |
 | `camera.ts` | Camera poses for the opening, title, climb and summit; the overlay's column width and the camera's left padding in a wide frame |
+| `camera-flyby.ts` | The fly-by's camera: `flybyHeading` (the stateless smoothed bearing), `flybyPitch` (the trip's angle, clamped), `flybyCamera` (`climb(p)`, `summit(u)`) |
 | `playhead.ts` | The reel's clock, outside React, read by subscription |
 | `pin-place.ts` | Which side of its dot a label goes, or whether it is hidden |
 | `photo-place.ts` | Where an uploaded photo goes: an existing marker, a new one, or Unplaced |
