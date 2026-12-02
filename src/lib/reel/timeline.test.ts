@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { TripMarker } from "@/lib/db";
 import { rampRoute } from "./fixtures";
+import { fitZoom } from "./camera";
 import { buildTimeline, LONG_REEL_S } from "./timeline";
 import { buildTrack, pointAt } from "./track";
-import type { ReelConfig } from "./types";
+import type { ReelCamera, ReelConfig, ReelFrame, Timeline } from "./types";
 
 const track = buildTrack(rampRoute(), "to-high-point")!;
 const mk = (p: number, photos: string[], extra: Partial<TripMarker> = {}): TripMarker => { const q = pointAt(track, p * track.totalM); return { lat: q.lat, lng: q.lng, label: "M", poiType: "other", photos, ...extra }; };
@@ -15,7 +16,7 @@ describe("buildTimeline", () => {
   it("adds the opening", () => { expect(build({ opening: "space", summitMoment: false }).totalS).toBe(56); expect(build({ opening: "region", summitMoment: false }).totalS).toBe(53); });
   it("adds 1.6 s for each photo after the first", () => { expect(build({ summitMoment: false }, [mk(0.3, ["a"])]).totalS).toBe(52); expect(build({ summitMoment: false }, [mk(0.3, ["a", "b", "c"])]).totalS).toBeCloseTo(55.2); });
   it("starts on the title and ends at the top", () => { const tl = build(); expect(tl.frame(0).phase).toBe("title"); expect(tl.frame(0).titleOpacity).toBe(1); expect(tl.frame(tl.totalS - 6.01).progress).toBe(1); });
-  it("is a pure function of time", () => { const tl = build({ story: "alpine-start" }, [mk(0.3, ["a", "b"])]); expect(tl.frame(20)).toEqual(tl.frame(20)); });
+  it("is a pure function of time", () => { const tl = build({ story: "alpine-start" }, [mk(0.3, ["a", "b"])]); const a = tl.frame(20); tl.frame(35); tl.frame(3); expect(tl.frame(20)).toEqual(a); });
   it("never runs backwards during the climb", () => { const tl = build({}, [mk(0.3, ["a", "b", "c"])]); let last = 0; for (let s = 6; s < tl.totalS - 10; s += 0.25) { const p = tl.frame(s).progress; expect(p).toBeGreaterThanOrEqual(last); last = p; } });
   it("holds the climb while photos step", () => { const tl = build({ summitMoment: false }, [mk(0.3, ["a", "b", "c"])]); const b = tl.beats.find((x) => x.kind === "photo")!; const seen = new Set<number>(); let held = 0, prev = -1; for (let s = b.t; s < b.t + 8; s += 0.1) { const f = tl.frame(s); if (f.card) seen.add(f.card.index); if (f.progress === prev) held++; prev = f.progress; } expect([...seen].sort()).toEqual([0, 1, 2]); expect(held).toBeGreaterThan(25); });
   it("is night at the start of an alpine start and day at the end", () => { const tl = build({ story: "alpine-start" }); expect(tl.frame(7).tod).toBeLessThan(0.2); expect(tl.frame(tl.totalS).tod).toBe(1); expect(tl.frame(7).lamps.length).toBe(10); });
@@ -46,6 +47,55 @@ describe("buildTimeline", () => {
   });
   it("accepts markers at the very start and the very top", () => { const tl = build({}, [mk(0, ["a", "b"]), mk(1, ["c", "d"], { poiType: "summit" })]); expect(Number.isFinite(tl.totalS)).toBe(true); expect(tl.frame(tl.totalS - 8).phase).toBe("summit"); expect(tl.frame(tl.totalS - 8).card?.photos).toEqual(["c", "d"]); });
   it("flags a long reel", () => expect(build({}, Array.from({ length: 4 }, (_, i) => mk(0.2 + i * 0.15, ["1", "2", "3", "4", "5", "6", "7", "8"]))).totalS).toBeGreaterThan(LONG_REEL_S));
+
+  it("hands a climb card reaching the top over to the summit card without a cut, and never brings it back", () => {
+    const tl = build({}, [mk(0.95, ["x"]), mk(1, ["s1"], { poiType: "summit" })]);
+    const shown: string[] = [];
+    let prev = 0;
+    for (let s = 0; s <= tl.totalS; s += 1 / 30) {
+      const c = tl.frame(s).card, o = c?.opacity ?? 0;
+      expect(Math.abs(o - prev), `t=${s.toFixed(2)}`).toBeLessThan(0.12);
+      prev = o;
+      if (c && shown.at(-1) !== c.photos.join()) shown.push(c.photos.join());
+    }
+    expect(shown).toEqual(["x", "s1"]);
+  });
+
+  it("has no jumps at any phase start or hold edge", () => {
+    const full = buildTrack(rampRoute(), "full")!;
+    const reels: [string, Timeline][] = [
+      ["real day, photos near the top, summit photos", build({ date: "2026-07-14", startClock: "01:00", summitClock: "07:05", utcOffsetMin: -360 }, [mk(0.5, ["a", "b", "c"]), mk(0.5, ["d", "e"]), mk(0.94, ["x", "y"]), mk(1, ["s1", "s2", "s3"], { poiType: "summit" })])],
+      ["alpine start with an opening", build({ story: "alpine-start", opening: "space" }, [mk(0.3, ["a", "b"]), mk(0.32, ["c"]), mk(0.98, ["z"])])],
+      ["full span", buildTimeline({ track: full, markers: [mk(0.6, ["a", "b"])], config: { span: "full" } })],
+    ];
+    // Largest honest change in 1/30 s, from the fastest legitimate motion (eased blends peak at 2× their mean rate):
+    // progress — the descent retracts the whole line in 3 s (≤ 0.023); position — the descent's ~5 km move (≤ 0.002°);
+    // bearing — the outro's ~100° turn over 6 s, the summit's 90° over 4 s (≤ 1.6°); pitch — the opening's 71° over 4 s (≤ 1.2°);
+    // fit share — the descent's 0→1 over 3 s (≤ 0.023); zoom (800 px tall) — the opening's ~10 levels over 4 s (≤ 0.18);
+    // tod — the descent's 0..1 over 3 s (≤ 0.023); sun azimuth — the descent's swing of ≤ 180° over 3 s (≤ 4°);
+    // card opacity — a 0.01-progress fade at the fastest pace, or a 0.4 s fade (≤ 0.1).
+    const tol = { progress: 0.03, pos: 0.005, bearing: 3, pitch: 2, share: 0.03, zoom: 0.25, tod: 0.03, az: 5, card: 0.12 };
+    const zoomOf = (c: ReelCamera) => (c.fitM === undefined ? c.zoom! : (c.zoom ?? fitZoom(c.fitM, c.lat, 800)) * (1 - (c.fitShare ?? 1)) + fitZoom(c.fitM, c.lat, 800) * (c.fitShare ?? 1));
+    const ang = (a: number, b: number) => Math.abs(((((b - a) % 360) + 540) % 360) - 180);
+    const jumps = (a: ReelFrame, b: ReelFrame) => ({
+      progress: Math.abs(a.progress - b.progress) > tol.progress,
+      pos: Math.abs(a.camera.lng - b.camera.lng) > tol.pos || Math.abs(a.camera.lat - b.camera.lat) > tol.pos,
+      bearing: ang(a.camera.bearing, b.camera.bearing) > tol.bearing, pitch: Math.abs(a.camera.pitch - b.camera.pitch) > tol.pitch,
+      share: Math.abs((a.camera.fitShare ?? 0) - (b.camera.fitShare ?? 0)) > tol.share, zoom: Math.abs(zoomOf(a.camera) - zoomOf(b.camera)) > tol.zoom,
+      tod: Math.abs(a.tod - b.tod) > tol.tod,
+      az: (a.sunAzimuthDeg === null) !== (b.sunAzimuthDeg === null) || (a.sunAzimuthDeg !== null && ang(a.sunAzimuthDeg, b.sunAzimuthDeg!) > tol.az),
+      card: Math.abs((a.card?.opacity ?? 0) - (b.card?.opacity ?? 0)) > tol.card,
+    });
+    for (const [name, tl] of reels) {
+      // Phase starts explicitly, then every instant at 1/30 s, which crosses every hold edge.
+      const edges = tl.phases.map((ph) => ph.t).filter((t) => t > 0);
+      const instants = [...edges.map((b) => [b - 1 / 60, b + 1 / 60]), ...Array.from({ length: Math.ceil(tl.totalS * 30) }, (_, i) => [i / 30, (i + 1) / 30])];
+      for (const [a, b] of instants) {
+        const bad = Object.entries(jumps(tl.frame(a), tl.frame(b))).filter(([, v]) => v).map(([k]) => k);
+        expect(bad, `${name} between ${a.toFixed(3)} and ${b.toFixed(3)}`).toEqual([]);
+      }
+    }
+  });
 
   it("adds empty placeholder cards only when no marker has photos", () => {
     const photos = (markers: TripMarker[]) => buildTimeline({ track, markers, config: {}, placeholderCards: true }).beats.filter((b) => b.kind === "photo").map((b) => b.photos);

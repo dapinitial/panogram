@@ -8,7 +8,7 @@ import { sunPosition } from "../sun";
 import { buildBeats, ON_ROUTE_M, type Beat } from "./beats";
 import { climbPose, heroPose, mixPose, openingPose } from "./camera";
 import { clockLabel, hasRealDay, instantAt } from "./clock";
-import { cardAt, scheduleCards } from "./pacing";
+import { CARD_FADE_S, cardAt, scheduleCards } from "./cards";
 import { todForStory, todFromSunAltitude } from "./sky";
 import { pointAt, slopeDegAt, type Track, type TrackPoint } from "./track";
 import { REEL_DEFAULTS, type ReelConfig, type ReelFrame, type Timeline } from "./types";
@@ -19,7 +19,6 @@ export const LONG_REEL_S = 90;
 
 // Windows in route progress, from the spike.
 const CAP_HOLD = 0.075, CAP_IN = 0.008, CAP_OUT = 0.012;
-const SUMMIT_CARD_FADE_S = 0.4;
 // Headlamps: rope teams a fixed walk (metres) ahead of the head, in twos and threes.
 const LAMPS = [70, 96, 215, 242, 268, 430, 458, 650, 676, 910];
 
@@ -27,6 +26,7 @@ const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a * (1 - t) + b * t; // exact at t = 0 and t = 1
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const DEG = 180 / Math.PI;
+const angDelta = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
 
 /** The first progress at which tod reaches 0.5 (first light), or null if it never does. */
 function firstLight(tod: (p: number) => number): number | null {
@@ -90,19 +90,20 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
   ];
 
   const hero = heroPose(track);
+  const sunEnds = realDay ? { top: sunAt(1, pointAt(track, total)).azDeg, start: sunAt(0, track.points[0]).azDeg } : null;
   const summitPose = (u: number) => { const c = climbPose(track, 1); return { ...c, bearing: c.bearing + 90 * ease(u) }; };
 
   function frame(tIn: number): ReelFrame {
     const t = clamp(tIn, 0, totalS), tau = t - climbAt;
     let phase: ReelFrame["phase"], p = 1, shown = 1, tod = 1, titleOpacity = 0, hudOpacity = 0, lampK = 0;
-    let camera = hero, summit: ReelFrame["summit"] = null;
+    let camera = hero, summit: ReelFrame["summit"] = null, descentU = 0;
     if (t < titleAt) {
       phase = "opening"; camera = openingPose(hero, INTRO_ZOOM[level] ?? INTRO_ZOOM.space, ease(t / openS));
       titleOpacity = clamp(1 - (titleAt - t)); // the title fades in over the opening's last second
     } else if (t < descentAt) {
       phase = "title"; titleOpacity = 1;
     } else if (t < climbAt) {
-      const u = ease((t - descentAt) / TIMING.descent);
+      const u = (descentU = ease((t - descentAt) / TIMING.descent));
       phase = "descent"; p = 0; shown = 1 - u; tod = lerp(1, todStart, u); camera = mixPose(hero, climbPose(track, 0), u);
       titleOpacity = clamp(1 - u * 2); hudOpacity = clamp(u * 2 - 1); lampK = u;
     } else if (t < summitAt) {
@@ -118,7 +119,9 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
     }
 
     const d = p * total, head = pointAt(track, d);
-    const sun = realDay ? sunAt(p, head) : null;
+    // In the descent the head is at the start while the light still belongs to the title (the top's
+    // instant), so the sun swings from the top's azimuth to the start's, the short way round.
+    const sunAzimuthDeg = !sunEnds ? null : phase === "descent" ? sunEnds.top + angDelta(sunEnds.top, sunEnds.start) * descentU : sunAt(p, head).azDeg;
 
     // Lamps fade as the light comes; each party drifts and twinkles a little.
     const night = clamp(1 - (tod - 0.45) / 0.4) * lampK;
@@ -138,7 +141,7 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
     const capK = cap ? clamp(Math.min((p - cap.p) / CAP_IN, (cap.p + CAP_HOLD - p) / CAP_OUT)) * hudOpacity : 0;
 
     return {
-      phase, progress: shown, head, tod, sunAzimuthDeg: sun ? sun.azDeg : null, camera, lamps, titleOpacity, hudOpacity,
+      phase, progress: shown, head, tod, sunAzimuthDeg, camera, lamps, titleOpacity, hudOpacity,
       hud: { eleM: head.eleM, gainedM: Math.max(0, head.eleM - track.startEleM), walkedM: d, slopeDeg: slopeDegAt(track, d, 120), clock: clockLabel(config, p) },
       labels, caption: cap && capK > 0 ? { text: cap.text, opacity: capK } : null,
       card: phase === "summit" && summitPhotos.length ? summitCard(t - summitAt) : climbCard(p, tau, hudOpacity), summit,
@@ -146,11 +149,11 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
   }
 
   function summitCard(ts: number): ReelFrame["card"] {
-    const opacity = clamp(Math.min(ts, summitS - ts) / SUMMIT_CARD_FADE_S);
+    const opacity = clamp(Math.min(ts, summitS - ts) / CARD_FADE_S);
     return { photos: summitPhotos, index: Math.min(summitPhotos.length - 1, Math.floor(ts / TIMING.photoHold)), opacity };
   }
 
-  /** At most one card, scheduled in pacing.ts; hidden with the HUD. */
+  /** At most one card, scheduled in cards.ts; hidden with the HUD. */
   function climbCard(p: number, tau: number, hud: number): ReelFrame["card"] {
     const c = cardAt(cards, p, tau, TIMING.photoHold);
     return c && c.opacity * hud > 0 ? { ...c, opacity: c.opacity * hud } : null;
