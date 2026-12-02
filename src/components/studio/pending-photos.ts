@@ -4,7 +4,9 @@
 // local blob: address the draft carries until Save uploads it (photo-save.ts, useStudioActions.save).
 // Not in the store: a File is neither serialisable nor cheap to compare. Every address is released
 // once its photo leaves the draft (removed, swapped for its uploaded address, another trip opened,
-// the trip closed: the subscription at the end) or the Studio goes (forgetAll, StudioPhotos.tsx).
+// the trip closed: the subscription below) or the page goes (useReleaseKeptPhotos, in StudioShell).
+// When only the Studio's view unmounts, the draft (a module store) outlives it with its addresses, so
+// only what it no longer holds is released then: releasing all would break its photos and lose them.
 // Browser memory only: nothing here touches storage.
 import { useEffect } from "react";
 import { photoUrls } from "./photo-save";
@@ -35,8 +37,11 @@ export function forgetMissing(urls: Iterable<string>): void {
   if (any) changed();
 }
 
-/** Release every kept photo: the Studio is going. */
+/** Release every kept photo: the page is going. */
 export const forgetAll = (): void => forgetMissing([]);
+
+/** Release what the open draft does not hold (the Studio's view is going; the draft stays). */
+export const forgetUnheld = (): void => { const d = useStudio.getState().draft; forgetMissing(d ? photoUrls(d) : []); };
 
 /** For useSyncExternalStore: a number that changes whenever what is kept changes. */
 export const pendingVersion = (): number => version;
@@ -48,11 +53,14 @@ export function subscribePending(fn: () => void): () => void {
 // Whenever the open draft changes, what it no longer holds is released.
 useStudio.subscribe((s, prev) => { if (s.draft !== prev.draft && held.size) forgetMissing(s.draft ? photoUrls(s.draft) : []); });
 
-/** The Studio's: every kept photo is released when it goes, or when the page does (not when it is only put in the back-forward cache). */
+/**
+ * The Studio's: every kept photo is released when the page goes (not when it is only put in the
+ * back-forward cache); when the Studio's view unmounts, only what the draft no longer holds.
+ */
 export function useReleaseKeptPhotos(): void {
   useEffect(() => {
     const gone = (e: PageTransitionEvent) => { if (!e.persisted) forgetAll(); };
     window.addEventListener("pagehide", gone);
-    return () => { window.removeEventListener("pagehide", gone); forgetAll(); };
+    return () => { window.removeEventListener("pagehide", gone); forgetUnheld(); };
   }, []);
 }

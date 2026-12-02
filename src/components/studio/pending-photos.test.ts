@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forgetAll, forgetMissing, isPending, keepPending, pendingFile } from "./pending-photos";
+import { forgetAll, forgetMissing, forgetUnheld, isPending, keepPending, pendingFile } from "./pending-photos";
+import { blankDraft, useStudio } from "./useStudio";
 
 const file = (name: string) => new File([name], name, { type: "image/jpeg" });
 
@@ -22,7 +23,16 @@ describe("photos kept on this computer until Save", () => {
     expect(revoke).toHaveBeenCalledWith(b); expect(revoke).not.toHaveBeenCalledWith(a);
   });
 
-  it("forgets every one when the Studio goes", () => {
+  it("keeps what the open draft still holds when the Studio's view goes, since the draft outlives it", () => {
+    const a = keepPending(file("a")), b = keepPending(file("b"));
+    useStudio.setState({ draft: { ...blankDraft(), markers: [{ lat: 0, lng: 0, label: "Hut", poiType: "camp", photos: [a] }] } });
+    forgetUnheld();
+    expect(isPending(a)).toBe(true); expect(isPending(b)).toBe(false);
+    useStudio.setState({ draft: null });
+    expect(isPending(a)).toBe(false); // and the draft going releases the rest
+  });
+
+  it("forgets every one when the page goes", () => {
     const revoke = vi.spyOn(URL, "revokeObjectURL");
     const a = keepPending(file("a")), b = keepPending(file("b"));
     forgetAll();
