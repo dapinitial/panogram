@@ -143,7 +143,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       });
     },
 
-    // Photos finished uploading. `openedAt` is `opened` when they were dropped: if another trip (or none)
+    // Photos ready to add (resized and kept). `openedAt` is `opened` when they were dropped: if another trip (or none)
     // is open now they belong to the trip they were dropped on, so nothing is written and null comes back.
     addPhotos: (photos, openedAt, to) => {
       const s = get(), d = s.draft;

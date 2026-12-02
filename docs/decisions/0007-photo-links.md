@@ -24,3 +24,20 @@ caption (captions are drawn as text over the map, not pressable). Opening in the
 on someone else's page). Showing the link in export (a video cannot be tapped).
 
 **Unchanged.** A trip with no valid link draws exactly the card it always did: the embed's DOM is the same.
+
+## Events added since the init migration
+
+The init migration's comment block names the event vocabulary, and an applied migration is never edited, so
+names added since are written down here. The full list the code may send is `EventName` in
+`src/lib/telemetry.ts`. Props are counts and choices only: never a file name, URL, link or position.
+
+| Event | Props | Sent when |
+|---|---|---|
+| `trip_photo_add` | `count`, `placed`, `from`: `panel` · `marker` · `drop` · `here` | photos are added to a trip, whichever way they came in |
+| `trip_photo_place` | `how`: `here` · `timeline` · `film` · `map` | a photo already in the trip is placed from the tray or moved to the playhead |
+| `trip_photo_link` | `on` (true: set or changed, false: removed) | a photo's link is set or removed |
+| `trip_reel_camera` | `camera`: `close` · `flyby` | the reel's camera is chosen |
+| `trip_reel_style` | `on`, `from` (which panel the switch was in) | the embed's "Reel style" switch is turned |
+
+Older Studio events not in the init block either: `trip_save`, `trip_view_switch`, `trip_marker_caption`,
+`reel_play` (`surface`).

@@ -1,7 +1,8 @@
-// Where an uploaded photo goes: onto the marker it was taken at, onto a new marker on the
+// Where an added photo goes: onto the marker it was taken at, onto a new marker on the
 // route where it was taken, or into the Unplaced tray for the editor to place by hand.
 // Pure: no map, DOM or storage. The position comes from the ORIGINAL file's EXIF, read in
-// the browser before the resized (EXIF-free) copy is uploaded; only lat and lng reach here.
+// the browser before the resized (EXIF-free) copy is kept, or is the playhead's place on the
+// route (here.ts); only lat and lng reach here.
 import type { MapRoutePoint, TripMarker } from "../db";
 import { distanceM } from "../geo";
 import { nearestOnTrack, pointAt, type Track } from "./track";

@@ -111,7 +111,7 @@ embed, never in export. A trip with no valid link draws exactly the card it alwa
 | `camera-flyby.ts` | The fly-by's camera: `flybyHeading` (the stateless smoothed bearing), `flybyPitch` (the trip's angle, clamped), `flybyCamera` (`climb(p)`, `summit(u)`) |
 | `playhead.ts` | The reel's clock, outside React, read by subscription |
 | `pin-place.ts` | Which side of its dot a label goes, or whether it is hidden |
-| `photo-place.ts` | Where an uploaded photo goes: an existing marker, a new one, or Unplaced |
+| `photo-place.ts` | Where an added photo goes (by its position, or the playhead's): an existing marker, a new one, or Unplaced, and which were turned away by a full marker |
 | `here.ts` | The route position at a reel second (`hereAt`): where "Add photo here" and "Place here" put a photo |
 | `photo-links.ts` | A photo's optional link: the https-only check, the link drawn for a photo, setting, pruning and re-keying links |
 | `fixtures.ts` | A test route with an answer you can check by eye |

@@ -138,7 +138,8 @@ export function selectionAfter(sel: number | null, removed: number[]): number | 
 
 /**
  * Photo addresses a trip must never be saved with: anything not https (a local preview `blob:`,
- * a `data:` URL). Only uploaded photos have public https URLs; the dev page's stand-in makes blob: ones.
+ * a `data:` URL). Only uploaded photos have public https URLs; a photo kept on this computer is a blob:
+ * address until Save uploads it, so one still here after the uploads (its file lost) stops the save.
  */
 export function unsavablePhotos(d: Pick<Draft, "markers" | "fly">): string[] {
   const all = [...d.markers.flatMap((m) => m.photos ?? []), ...(d.fly.reel?.unplacedPhotos ?? [])];

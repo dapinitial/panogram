@@ -10,7 +10,8 @@ import { useStudio, type PhotoFrom, type PhotoTo } from "./useStudio";
 
 // A marker's photos (inside its open row); the Unplaced tray is UnplacedTray.tsx. Every move has
 // two ways in: drag and drop, and buttons plus Move to… for keyboard and touch. Remove drops the
-// URL only; the file stays in storage. All of it goes through the store, so it is unsaved until Save.
+// URL only: an uploaded file stays in storage, and a file kept on this computer until Save is let go
+// (pending-photos.ts). All of it goes through the store, so it is unsaved until Save.
 // Each photo has its optional link (PhotoLink).
 
 const DRAG_TYPE = "application/x-st-photo";
