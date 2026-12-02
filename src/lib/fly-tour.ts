@@ -55,7 +55,7 @@ const DEFAULT_RUN_PITCH = 62;
 const RUN_ZOOM = 15.6;
 // Opening zoom per altitude choice — how far out the descent begins. "trailhead"
 // skips the space reveal and starts right on the ground.
-const INTRO_ZOOM: Record<IntroLevel, number> = {
+export const INTRO_ZOOM: Record<IntroLevel, number> = {
   space: 1.5, continent: 3.2, country: 4.6, region: 6.6, area: 9, trailhead: 13.2,
 };
 

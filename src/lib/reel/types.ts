@@ -1,4 +1,6 @@
 import type { IntroLevel } from "../fly-tour";
+import type { Beat } from "./beats";
+import type { TrackPoint } from "./track";
 
 export type ReelStory = "alpine-start" | "day";
 
@@ -18,3 +20,38 @@ export const REEL_DEFAULTS = {
 } as const;
 
 export const MAX_PHOTOS_PER_MARKER = 8;
+
+/**
+ * Where the camera looks. The title pose fits a ground span (`fitM`) to the screen, which
+ * only the renderer can size, so the zoom it uses is
+ *   fitM === undefined ? zoom : lerp(zoom ?? fitZ, fitZ, fitShare ?? 1), with fitZ = fitZoom(fitM, lat, heightPx)
+ * (see camera.ts). Blends between the title and the climb move `fitShare` from 1 to 0.
+ * `globeZoom` is set only in the opening: the zoom the reel starts from (INTRO_ZOOM).
+ */
+export type ReelCamera = {
+  lng: number; lat: number; pitch: number; bearing: number; padTop: number;
+  zoom?: number; fitM?: number; globeZoom?: number; fitShare?: number;
+};
+
+/** Everything the screen shows at one instant of the reel. */
+export type ReelFrame = {
+  phase: "opening" | "title" | "descent" | "climb" | "summit" | "outro";
+  progress: number; // 0..1 of the route drawn
+  head: TrackPoint;
+  tod: number; sunAzimuthDeg: number | null; // null when the story, not the real sun, decides
+  camera: ReelCamera;
+  lamps: { lng: number; lat: number; strength: number }[];
+  titleOpacity: number; hudOpacity: number;
+  hud: { eleM: number; gainedM: number; walkedM: number; slopeDeg: number; clock: string | null };
+  labels: { beatId: string; opacity: number }[];
+  caption: { text: string; opacity: number } | null;
+  card: { photos: string[]; index: number; opacity: number } | null;
+  summit: { pulse: number; lampsArrived: number } | null;
+};
+
+export type Timeline = {
+  totalS: number;
+  beats: (Beat & { t: number })[]; // t: when progress first reaches the beat (a landmark: when it starts to appear)
+  phases: { t: number; label: string }[];
+  frame(t: number): ReelFrame;
+};
