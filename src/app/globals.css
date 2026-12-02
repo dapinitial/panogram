@@ -1378,8 +1378,9 @@ a.who:hover .handle { color: var(--ink); }
 /* Top bar */
 .st-top { top: 14px; left: 14px; right: 14px; height: 58px; border-radius: 29px; display: flex; align-items: center; gap: 14px; padding: 0 10px 0 20px; z-index: 75; }
 .st-brand { display: flex; align-items: center; gap: 12px; flex: none; }
+.st-brand picture { display: contents; } /* the motion logo's wrapper takes no box of its own */
 .st-brand img { height: 30px; width: auto; display: block; }
-.st-brand img + span { padding-left: 12px; border-left: 1px solid var(--st-line); }
+.st-brand img + span, .st-brand picture + span { padding-left: 12px; border-left: 1px solid var(--st-line); }
 .st-brand span { font: 600 11px var(--font-m); letter-spacing: 0.2em; text-transform: uppercase; color: var(--st-dim); }
 .st-switch { position: relative; min-width: 0; }
 .st .st-trip { display: flex; align-items: center; gap: 8px; height: 38px; max-width: 320px; padding: 0 12px 0 16px; border-radius: 19px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--st-line); font: 600 14px var(--font-d); }
@@ -1643,7 +1644,7 @@ a.who:hover .handle { color: var(--ink); }
 /* Narrow: the inspector becomes a bottom sheet and the rail a row above it. */
 @media (max-width: 899px) {
   .st-top { left: 8px; right: 8px; top: 8px; gap: 8px; padding: 0 6px 0 14px; }
-  .st-brand img + span { display: none; } /* the logo alone; without one (or if it fails) the word stays */
+  .st-brand img + span, .st-brand picture + span { display: none; } /* the logo alone; without one (or if it fails) the word stays */
   .st-brand img { height: 24px; }
   .st .st-trip { max-width: 34vw; padding: 0 8px 0 12px; }
   .st .st-seg button { padding: 0 12px; }

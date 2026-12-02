@@ -5,7 +5,9 @@
 // `paint(frame)` writes straight into the DOM through refs, so nothing re-renders per frame.
 // The photo card (its steps, its link, the Studio's empty card as a button) is ReelCard.
 import { useImperativeHandle, useMemo, useRef, type Ref } from "react";
+import { brandLogo } from "@/lib/brand";
 import type { PhotoLinks } from "@/lib/reel/photo-links";
+import BrandLogo from "../BrandLogo";
 import { pointAt, type Track } from "@/lib/reel/track";
 import type { ReelConfig, ReelFrame } from "@/lib/reel/types";
 import ReelCard, { type ReelCardHandle } from "./ReelCard";
@@ -24,7 +26,7 @@ const dist = (m: number, u: Units) => (u === "metric" ? `${(m / 1000).toFixed(1)
 
 export default function ReelOverlay(props: {
   ref: Ref<ReelOverlayHandle>; track: Track; title: string; region: string; kicker: string; units: Units;
-  topWord: string; oneWay: boolean; logoUrl: string; covered: boolean; confetti: boolean; steppable: boolean;
+  topWord: string; oneWay: boolean; logoUrl: string; logoMotionUrl: string; covered: boolean; confetti: boolean; steppable: boolean;
   links?: PhotoLinks; onAddPhoto?: () => void; onLinkOpen: () => void;
 }) {
   const { ref, track, units } = props;
@@ -115,8 +117,7 @@ export default function ReelOverlay(props: {
 
       <div className="reel-col reel-col--right">
         <ReelCard ref={card} steppable={props.steppable} links={props.links} onAdd={props.onAddPhoto} onLinkOpen={props.onLinkOpen} />
-        {/* eslint-disable-next-line @next/next/no-img-element -- the deployment's own logo, any URL */}
-        {props.logoUrl && <img className="reel-brand" src={props.logoUrl} alt="" />}
+        {props.logoUrl && <BrandLogo className="reel-brand" {...brandLogo({ logoUrl: props.logoUrl, logoMotionUrl: props.logoMotionUrl }, false)} alt="" />}
       </div>
 
       {props.confetti && <div className="reel-col reel-col--mid"><ReelConfetti ref={confetti} /></div>}

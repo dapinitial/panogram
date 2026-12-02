@@ -1,7 +1,8 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState } from "react";
-import { BRAND, logoFailedEarly, studioMark } from "@/lib/brand";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { BRAND, brandLogo, studioMark } from "@/lib/brand";
+import BrandLogo from "../BrandLogo";
 import { usePhotoJobs } from "./photo-jobs";
 import { uploadingText } from "./photo-words";
 import { UploadPhotoContext } from "./upload-context";
@@ -27,9 +28,8 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   const [menu, setMenu] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   const mark = studioMark(BRAND, logoFailed);
-  // A logo that failed before React was listening (the server-rendered page) never fires onError here.
-  const logoRef = useRef<HTMLImageElement>(null);
-  useEffect(() => { const img = logoRef.current; if (img && logoFailedEarly(img.src, img)) setLogoFailed(true); }, []);
+  const logo = brandLogo(BRAND, false); // the moving logo here, when the deployment has one
+  const failLogo = useCallback(() => setLogoFailed(true), []);
   const switchRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -72,8 +72,7 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   return (
     <header className="st-top st-glass">
       <div className="st-brand">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a client's logo from any host, sized by CSS */}
-        {mark.logo && <img ref={logoRef} src={mark.logo.src} alt={mark.logo.alt} onError={() => setLogoFailed(true)} />}
+        {mark.logo && <BrandLogo src={logo.src} stillSrc={logo.stillSrc} alt={mark.logo.alt} onFailed={failLogo} />}
         <span>{mark.word}</span>
       </div>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logoFailedEarly, studioMark } from "./brand";
+import { brandLogo, logoFailedEarly, studioMark } from "./brand";
 
 describe("the brand in the Studio's top bar", () => {
   it("shows the logo beside the word Studio when a logo is set, named for a screen reader", () => {
@@ -35,5 +35,22 @@ describe("a logo that loaded before the page was listening", () => {
     expect(logoFailedEarly("/brand/logo.svg", broken)).toBe(false);
     expect(logoFailedEarly("https://cdn.example.com/logo.SVG?v=2", broken)).toBe(false);
     expect(logoFailedEarly("data:image/svg+xml;base64,PHN2Zy8+", broken)).toBe(false);
+  });
+});
+
+describe("which logo a place draws", () => {
+  const both = { logoUrl: "/brand/logo.png", logoMotionUrl: "/brand/logo-motion.svg" };
+  it("draws the moving logo, with the still one as its fallback, when both are set", () => {
+    expect(brandLogo(both, false)).toEqual({ src: "/brand/logo-motion.svg", stillSrc: "/brand/logo.png" });
+  });
+  it("draws the still logo alone where the place must be still (an exported video)", () => {
+    expect(brandLogo(both, true)).toEqual({ src: "/brand/logo.png", stillSrc: null });
+  });
+  it("is exactly today's logo when there is no motion address", () => {
+    expect(brandLogo({ logoUrl: "/brand/logo.png", logoMotionUrl: "" }, false)).toEqual({ src: "/brand/logo.png", stillSrc: null });
+    expect(brandLogo({ logoUrl: "/brand/logo.png", logoMotionUrl: "  " }, false)).toEqual({ src: "/brand/logo.png", stillSrc: null });
+  });
+  it("never draws a motion logo without a still one to fall back to", () => {
+    expect(brandLogo({ logoUrl: "", logoMotionUrl: "/brand/logo-motion.svg" }, false)).toEqual({ src: "", stillSrc: null });
   });
 });
