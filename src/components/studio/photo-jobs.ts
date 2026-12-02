@@ -12,7 +12,7 @@ export type Progress = { done: number; total: number };
 
 export type PhotoJobs = {
   adding: (Progress & { opened: number }) | null; // `opened`: the trip it is for, so another trip never shows its progress
-  again: boolean; // another add came while one was running: it was not taken, and the panel says so
+  again: boolean; // another add came while one was running: it was not taken, and the status line says so (PhotoStatus)
   note: { text: string; opened: number } | null;
   uploading: Progress | null;
   placing: { url: string; opened: number } | null; // "Place on the map": the tray photo the next map click places

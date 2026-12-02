@@ -16,7 +16,7 @@ const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
 export default function PhotoDrop({ marker }: { marker?: number }) {
   const tripId = useStudio((s) => s.draft?.id);
   const opened = useStudio((s) => s.opened);
-  const adding = usePhotoJobs((s) => s.adding), again = usePhotoJobs((s) => s.again);
+  const adding = usePhotoJobs((s) => s.adding);
   const progress = adding?.opened === opened ? adding : null; // an add still running for a trip left behind is not this one's
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -44,7 +44,6 @@ export default function PhotoDrop({ marker }: { marker?: number }) {
         {busy ? `Adding ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
           : marker === undefined ? `Or drop up to ${MAX_ADD} here. Photos with a GPS position land on the route.` : `Or drop up to ${MAX_ADD} here.`}
       </span>
-      {busy && again && <p className="st-warn" role="status">Still adding the last photos…</p>}
       <input ref={input} type="file" hidden multiple accept={PHOTO_TYPES.join(",")}
         onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
     </div>
