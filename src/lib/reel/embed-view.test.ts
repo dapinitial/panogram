@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { embedView } from "./embed-view";
+import { EMBED_CHANGE_TEXT, embedChange, embedView } from "./embed-view";
 import { rampRoute } from "./fixtures";
 import type { ReelConfig } from "./types";
 
@@ -40,5 +40,46 @@ describe("embedView", () => {
       expect(embedView(trip({ ...ready, defaultView: "reel" }), v)).toBe("reel");
       expect(embedView(trip(ready), v)).toBe("flyby");
     }
+  });
+});
+
+// What a save would change on a live client page: the film the embed plays (no ?view, which only a
+// page that asks for it carries) for the saved trip against the draft. Any edit counts, wherever made.
+describe("embedChange", () => {
+  const live = (reel?: ReelConfig, r = route, published = true) => ({ route: r, fly: reel ? { reel } : {}, published });
+  const on: ReelConfig = { ...ready, defaultView: "reel" };
+
+  it("says nothing when the film does not change", () => {
+    expect(embedChange(live(on), live(on))).toBeNull();
+    expect(embedChange(live(ready), live({ ...ready, units: "metric" }))).toBeNull();
+    expect(embedChange(live(), live())).toBeNull();
+    // The switch on, but the reel not ready before or after: the fly-by both times.
+    expect(embedChange(live({ defaultView: "reel" }), live({ defaultView: "reel", kicker: "Day 3" }))).toBeNull();
+  });
+
+  it("warns when the switch is turned on or off", () => {
+    expect(embedChange(live(ready), live(on))).toBe("reel");
+    expect(embedChange(live(on), live(ready))).toBe("flyby");
+  });
+
+  it("warns when the reel stops being ready with the switch on (story or day cleared, flat route)", () => {
+    expect(embedChange(live(on), live({ defaultView: "reel" }))).toBe("flyby");
+    expect(embedChange(live(on), live(on, flat))).toBe("flyby");
+  });
+
+  it("warns when a reel becomes ready again with the switch still on", () => {
+    expect(embedChange(live({ defaultView: "reel" }), live(on))).toBe("reel");
+    expect(embedChange(live(on, flat), live(on))).toBe("reel");
+  });
+
+  it("says nothing for a trip that is not live before and after the save", () => {
+    expect(embedChange(live(ready, route, false), live(on))).toBeNull();
+    expect(embedChange(live(ready), live(on, route, false))).toBeNull();
+    expect(embedChange(undefined, live(on))).toBeNull(); // a new trip has no saved page
+  });
+
+  it("has one sentence for each direction", () => {
+    expect(EMBED_CHANGE_TEXT.reel).toBe("Pages that embed this trip will switch to the reel when you save.");
+    expect(EMBED_CHANGE_TEXT.flyby).toBe("Pages that embed this trip will switch back to the fly-by when you save.");
   });
 });

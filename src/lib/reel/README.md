@@ -46,18 +46,22 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
 
 The same reel plays tall (9:16, the Studio and `/embed/<slug>/reel`) and wide (`/embed/<slug>` with
 "Reel style" on or `?view=reel`, see `embed-view.ts`; `/lab/reel?wide=1`). The map always fills the frame; the overlay sits in two
-columns as wide as a 9:16 frame of the frame's height (`.reel-col` in `globals.css`, the same sum as
-`columnWidth` in `camera.ts`): title, HUD and caption on the left, photo card and logo on the right.
+columns as wide as a 9:16 frame of the frame's height, at least 380 px and never wider than the frame
+(`.reel-col` in `globals.css`, the same sum as `columnWidth` in `camera.ts`): title, HUD and caption on
+the left, photo card and logo on the right. The floor keeps type readable in the snippet's 540 px
+iframe; the safety marks (a caption's dashed amber, the card's tag) never go under 9 px either.
 At 9:16 and narrower both columns are the whole frame, so the tall reel is unchanged; wider, the
-camera pads its left side (`leftPad`) so the head of the route sits in the open part of the frame.
+camera pads its left side (`leftPad`, none under 2 px) so the head of the route sits in the open part of the frame.
+In every shape, tall included, the pins keep a safety label's "unverified" mark clear of the HUD, the
+brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`).
 
 ## Files
 
 | File | What it does |
 |---|---|
 | `types.ts` | `ReelConfig` (the settings stored in `trip.fly.reel`), its defaults, `ReelFrame`, `Timeline` |
-| `ready.ts` | Whether a saved trip can play with no editor present: a route that climbs and a story or a real day. The public reel page (`/embed/<slug>/reel`) asks this |
-| `embed-view.ts` | Which film the trip's embed URL plays: `?view=`, then the Studio's "Reel style" switch, and always the fly-by when the trip cannot play a reel |
+| `ready.ts` | Whether a saved trip can play with no editor present (a route that climbs and a story or a real day), and if not why, in the editor's words (`reelBlocker`, `routeBlocker`: the one source of those sentences). The public reel pages ask this |
+| `embed-view.ts` | Which film the trip's embed URL plays: `?view=`, then the Studio's "Reel style" switch, and always the fly-by when the trip cannot play a reel; `embedChange`, whether a save would switch a live embed (the Studio warns) |
 | `track.ts` | Maths on the route: distance, elevation, slope, crossings, steepest stretch, nearest point, heading |
 | `beats.ts` | Markers and automatic captions turned into ordered beats; the 150 m on-route rule |
 | `pacing.ts` | Reel seconds to route progress and back, with the photo holds built in |

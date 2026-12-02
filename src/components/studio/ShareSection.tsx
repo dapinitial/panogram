@@ -1,12 +1,10 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { reelReady } from "@/lib/reel/ready";
-import { buildTrack } from "@/lib/reel/track";
-import { REEL_DEFAULTS } from "@/lib/reel/types";
+import { reelBlocker } from "@/lib/reel/ready";
 import { track } from "@/lib/telemetry";
 import { Toggle } from "./controls";
-import { whyNoReel } from "./ReelStage";
+import { useEmbedChange } from "./useEmbedChange";
 import { useStudio } from "./useStudio";
 
 // Share: auto-play and Published (with the unpublish warning), "Reel style" (the same embed plays
@@ -29,20 +27,17 @@ export default function ShareSection({ baseUrl }: { baseUrl: string }) {
   const origin = baseUrl || here;
   const route = draft?.route, reel = draft?.fly.reel;
   // Reel style needs what the embed needs to play a reel: a route that climbs, and a story or a real day.
-  const reelWhy = useMemo(() => {
-    if (!route || reelReady(route, reel)) return "";
-    const filmable = route.some((seg) => seg.length > 1) && buildTrack(route, reel?.span ?? REEL_DEFAULTS.span) !== null;
-    return filmable ? "Choose a story in Reel view first." : whyNoReel(route);
-  }, [route, reel]);
+  const reelWhy = useMemo(() => (route ? reelBlocker(route, reel) : null), [route, reel]);
+  const restyling = useEmbedChange();
 
   if (!draft) return <p className="st-hint">Open a trip to share it.</p>;
 
-  const saved = draft.id ? trips.find((t) => t.id === draft.id) : undefined;
-  const wasLive = !!saved?.published;
+  const wasLive = !!draft.id && !!trips.find((t) => t.id === draft.id)?.published;
   const unpublishing = wasLive && !draft.published;
-  const reelStyle = !reelWhy && reel?.defaultView === "reel";
-  // Live and still published: a changed switch changes what the client's pages show once saved.
-  const restyling = wasLive && draft.published && (saved?.fly.reel?.defaultView === "reel") !== (reel?.defaultView === "reel");
+  // The switch shows the stored setting, so a setting the reel cannot honour right now can still be turned off.
+  const reelStyle = reel?.defaultView === "reel";
+  const reelLine = !reelWhy ? "The embed plays this trip as a reel, full screen."
+    : reelStyle ? `On, but this trip can't play a reel right now, so the embed plays the fly-by: ${reelWhy}` : reelWhy;
   const setReelStyle = (on: boolean) => { patchReel({ defaultView: on ? "reel" : undefined }); track("trip_reel_style", { props: { on } }); };
   const embedUrl = draft.slug ? `${origin}/embed/${draft.slug}` : "";
   const snippet = embedUrl
@@ -61,12 +56,9 @@ export default function ShareSection({ baseUrl }: { baseUrl: string }) {
     <Toggle on={draft.autoplay} onChange={(autoplay) => patch({ autoplay })}>Auto-play on load</Toggle>
     <Toggle on={draft.published} onChange={(published) => patch({ published })}>Published (Live)</Toggle>
     {unpublishing && <p className="st-warn" role="alert">Unpublishing will blank any page that embeds this trip.</p>}
-    <Toggle on={reelStyle} onChange={setReelStyle} disabled={!!reelWhy} hint="st-reel-style-hint">Reel style</Toggle>
-    <p className="st-hint" id="st-reel-style-hint">{reelWhy || "The embed plays this trip as a reel, full screen."}</p>
-    {restyling && <p className="st-warn" role="alert">
-      {reel?.defaultView === "reel" ? "Pages that embed this trip will switch to the reel when you save."
-        : "Pages that embed this trip will switch back to the fly-by when you save."}
-    </p>}
+    <Toggle on={reelStyle} onChange={setReelStyle} disabled={!!reelWhy && !reelStyle} hint="st-reel-style-hint">Reel style</Toggle>
+    <p className="st-hint" id="st-reel-style-hint">{reelLine}</p>
+    {restyling && <p className="st-warn" role="alert">{restyling}</p>}
 
     {draft.slug ? (
       <div className="st-embed">

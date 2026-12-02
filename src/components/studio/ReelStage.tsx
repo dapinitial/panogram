@@ -1,9 +1,9 @@
 "use client";
 
 import TripReel, { type TripReelProps } from "@/components/reel/TripReel";
-import type { MapRoutePoint } from "@/lib/db";
 import type { Playhead } from "@/lib/reel/playhead";
-import type { ReelConfig } from "@/lib/reel/types";
+import { routeBlocker } from "@/lib/reel/ready";
+import { REEL_DEFAULTS, type ReelConfig } from "@/lib/reel/types";
 import StoryPrompt from "./StoryPrompt";
 import { needsStory, type Draft } from "./useStudio";
 
@@ -14,16 +14,6 @@ import { needsStory, type Draft } from "./useStudio";
 // One empty config for every trip without reel settings: a fresh `{}` per render would
 // rebuild the reel's timeline (and call onReady) on every render.
 const NO_SETTINGS: ReelConfig = {};
-
-/** Why a route cannot be filmed, in the editor's words. Mirrors the cases where buildTrack returns null. */
-export function whyNoReel(route: MapRoutePoint[][]): string {
-  const pts = route.flat();
-  if (pts.length < 2) return "This route has only one point, so there is nothing to film.";
-  if (!pts.some((p) => p.ele !== null)) {
-    return "This route has no elevation, so there is no climb to film. Upload a GPX recorded with altitude to make a reel.";
-  }
-  return "This route never climbs above where it starts, so there is no climb to film.";
-}
 
 type Props = {
   draft: Draft; usable: boolean; playhead: Playhead; playing: boolean;
@@ -41,7 +31,7 @@ export default function ReelStage({ draft, usable, playhead, playing, onReady, o
             showPlaceholderCards onReady={onReady} onEnded={onEnded} />
           {needsStory(draft) && <StoryPrompt onChosen={onStoryChosen} />}
         </>) : (
-          <p className="st-reel-why" role="status">{whyNoReel(draft.route)}</p>
+          <p className="st-reel-why" role="status">{routeBlocker(draft.route, draft.fly.reel?.span ?? REEL_DEFAULTS.span)}</p>
         )}
       </div>
     </div>

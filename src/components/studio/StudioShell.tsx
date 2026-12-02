@@ -5,7 +5,7 @@ import TripGlobe from "@/components/TripGlobe";
 import type { MapRoutePoint } from "@/lib/db";
 import { markerBeat } from "@/lib/reel/beats";
 import { createPlayhead } from "@/lib/reel/playhead";
-import { buildTrack } from "@/lib/reel/track";
+import { routeBlocker } from "@/lib/reel/ready";
 import { REEL_DEFAULTS } from "@/lib/reel/types";
 import { track } from "@/lib/telemetry";
 import { useIdleReveal } from "@/lib/use-idle-reveal";
@@ -17,6 +17,7 @@ import StudioTopBar from "./StudioTopBar";
 import { DROP_TEXT, leftOutText, planDrop, replaceQuestion } from "./route-drop";
 import { hasRoute, needsStory, useStudio, type StudioView } from "./useStudio";
 import { useRouteDrop } from "./useRouteDrop";
+import { useEmbedChange } from "./useEmbedChange";
 import { useStudioActions } from "./useStudioActions";
 
 // The Studio: the trip's map full-bleed behind floating glass panels (top bar, icon
@@ -26,7 +27,7 @@ import { useStudioActions } from "./useStudioActions";
 //
 // Guards kept from the old Studio: unsaved-changes prompt before switching trip,
 // `beforeunload` while dirty, a global error toast, LIVE warnings before delete and
-// unpublish (Trips, Share), no self-revoke (Team), and Stop for a running flight.
+// unpublish (Trips, Share), no self-revoke (Team), Stop for a running flight, and a save that would switch a live embed's film.
 // A route file dropped anywhere is imported; on a trip that already has a route it asks first.
 
 const km = (m: number) => (m / 1000).toFixed(1);
@@ -55,10 +56,10 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   // reel's memoised timeline), so no new report would come and the timeline would vanish. A
   // different route means another trip or an import, and its report arrives once the reel rebuilds.
   const [ready, setReady] = useState<{ route: MapRoutePoint[][]; info: ReelInfo } | null>(null);
-  const route = draft?.route;
-  const span = draft?.fly.reel?.span ?? REEL_DEFAULTS.span;
-  // The same test the reel makes (buildTrack), so the timeline only shows for a route it can film.
-  const usable = useMemo(() => !!route && route.some((seg) => seg.length > 1) && buildTrack(route, span) !== null, [route, span]);
+  const route = draft?.route, span = draft?.fly.reel?.span ?? REEL_DEFAULTS.span;
+  // The reel's own test (buildTrack), so the timeline only shows for a route it can film.
+  const usable = useMemo(() => !!route && routeBlocker(route, span) === null, [route, span]);
+  const embedChange = useEmbedChange(); // a save that would switch a live embed's film: never silent
   const reelInfo = usable && !!route && ready?.route === route ? ready.info : null;
 
   useEffect(() => { refresh(); refreshEditors(); }, [refresh, refreshEditors]);
@@ -153,8 +154,9 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
 
       <StudioTopBar onView={changeView} />
 
-      {(pendingNav || askReplace || error) && (
+      {(pendingNav || askReplace || error || embedChange) && (
         <div className="st-alerts">
+          {embedChange && section !== "share" && <div className="st-unsaved st-glass" role="alert"><span>{embedChange}</span></div>}
           {pendingNav && (
             <div className="st-unsaved st-glass" role="alertdialog" aria-label="Unsaved changes">
               <span>You have unsaved changes on this trip.</span>
