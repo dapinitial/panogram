@@ -25,7 +25,6 @@ export default function ReelCard({ ref, steppable, links, onAdd, onLinkOpen }: P
   const [carousel] = useState(createCarousel);
   const lastCard = useRef<ReelFrame["card"]>(null), steppableRef = useRef(steppable), swipeX = useRef<number | null>(null);
   const linksRef = useRef(links), addRef = useRef(onAdd);
-  useEffect(() => { linksRef.current = links; addRef.current = onAdd; });
 
   // The card: its photo (the timeline's, or the one stepped to), dots, arrows, its link and the safety mark.
   const paintCard = useCallback((c: ReelFrame["card"]) => {
@@ -69,6 +68,9 @@ export default function ReelCard({ ref, steppable, links, onAdd, onLinkOpen }: P
     el.setAttribute("aria-hidden", String(o === 0));
     el.style.transform = `rotate(${lerp(-9, -3, pop)}deg) scale(${lerp(0.7, 1, pop)})`;
   }, [carousel]);
+
+  // New links or a new add handler show at once too: a paused film does not repaint by itself.
+  useEffect(() => { linksRef.current = links; addRef.current = onAdd; paintCard(lastCard.current); }, [links, onAdd, paintCard]);
 
   // Pausing shows the arrows at once (a paused reel does not repaint); playing hands the card back to the timeline.
   useEffect(() => {
