@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { BRAND, logoFailedEarly, studioMark } from "@/lib/brand";
+import { usePhotoJobs } from "./photo-jobs";
+import { uploadingText } from "./photo-words";
+import { UploadPhotoContext } from "./upload-context";
 import { useStudio, type StudioView } from "./useStudio";
 import { useStudioActions } from "./useStudioActions";
 
@@ -19,6 +22,8 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   const view = useStudio((s) => s.view);
   const { guarded, selectTrip, newTrip } = useStudio.getState();
   const { save } = useStudioActions();
+  const upload = useContext(UploadPhotoContext); // stores the photos kept on this computer, as the save begins
+  const uploading = usePhotoJobs((s) => s.uploading);
   const [menu, setMenu] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   const mark = studioMark(BRAND, logoFailed);
@@ -109,8 +114,8 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
         {/* A full page load on purpose: it fires `beforeunload`, so unsaved edits get the leave warning. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a className="st-back" href="/">← App</a>
-        <button type="button" className="st-save" disabled={busy || !draft} onClick={save}>
-          {busy ? "Saving…" : draft?.id ? "Save changes" : "Create trip"}
+        <button type="button" className="st-save" disabled={busy || !draft} onClick={() => save(upload)}>
+          {uploading ? uploadingText(uploading.done, uploading.total) : busy ? "Saving…" : draft?.id ? "Save changes" : "Create trip"}
           {dirty && !busy && <><i aria-hidden="true" title="Unsaved changes" /><span className="st-sr">Unsaved changes</span></>}
         </button>
       </div>

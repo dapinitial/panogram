@@ -48,6 +48,16 @@ describe("photo edits", () => {
     const d = addPhotos(draft([a], ["x"]), [{ url: "p1", lat: 1, lng: 1 }], "tray");
     expect(d.placed).toBe(0); expect(d.draft.markers).toEqual([a]); expect(d.draft.fly.reel?.unplacedPhotos).toEqual(["x", "p1"]);
   });
+  it("drops a removed photo's link, unless the same photo is still elsewhere in the trip", () => {
+    const linked = (markers: TripMarker[], tray?: string[]): Draft => {
+      const d = draft(markers, tray);
+      return { ...d, fly: { reel: { ...d.fly.reel, photoLinks: { a: "https://album/a", b: "https://album/b" } } } };
+    };
+    expect(removePhoto(linked([{ ...auto(["a", "b"]), label: "Hut" }]), { marker: 0, index: 0 })!.draft.fly.reel).toEqual({ photoLinks: { b: "https://album/b" } });
+    expect(removePhoto(linked([{ ...auto(["a"]), label: "Hut" }], ["a"]), { tray: 0 })!.draft.fly.reel?.photoLinks).toEqual({ a: "https://album/a", b: "https://album/b" });
+    const last = removePhoto({ ...draft([{ ...auto(["a"]), label: "Hut" }]), fly: { pitch: 50, reel: { photoLinks: { a: "https://album/a" } } } }, { marker: 0, index: 0 })!;
+    expect(last.draft.fly).toEqual({ pitch: 50 }); // no links left: no key, and no empty reel
+  });
   it("finds every photo address a trip must not be saved with", () => {
     const d = draft([{ ...auto(["https://x.supabase.co/a.jpg", "blob:http://localhost:3000/1"]), label: "Hut" }], ["data:image/jpeg;base64,AA", "http://plain/b.jpg", "HTTPS://ok/c.jpg"]);
     expect(unsavablePhotos(d)).toEqual(["blob:http://localhost:3000/1", "data:image/jpeg;base64,AA", "http://plain/b.jpg"]);

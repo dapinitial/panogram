@@ -4,9 +4,11 @@ import { useMemo, type DragEvent } from "react";
 import { ON_ROUTE_M } from "@/lib/reel/beats";
 import { buildTrack, nearestOnTrack } from "@/lib/reel/track";
 import { REEL_DEFAULTS } from "@/lib/reel/types";
-import { droppedPhoto, isPhotoDrag, movePhotoTo, UnplacedTray } from "./MarkerPhotos";
+import { droppedPhoto, isPhotoDrag, movePhotoTo } from "./MarkerPhotos";
 import MarkerRow from "./MarkerRow";
+import PendingNote from "./PendingNote";
 import PhotoDrop from "./PhotoDrop";
+import UnplacedTray from "./UnplacedTray";
 import { hasRoute, useStudio } from "./useStudio";
 
 // Markers: click-to-add on the map, drag a pin to move it (TripGlobe reports the move), and
@@ -52,8 +54,9 @@ export default function MarkersSection({ onEditOnMap, onPick }: Props) {
         onClick={() => useStudio.setState({ addMode: !addMode })}>{addMode ? "Click the map…" : "+ Add marker"}</button>
     </>)}
 
-    {/* Keyed on the opened trip: a drop still uploading never shows its progress on another trip. */}
+    {/* Keyed on the opened trip: an add still resizing never shows its progress on another trip. */}
     <PhotoDrop key={opened} />
+    <PendingNote />
 
     <ul className="st-list"
       onDragOver={(e) => { const r = isPhotoDrag(e) ? rowAt(e) : null; if (!r) return; e.preventDefault(); unmark(e.currentTarget); r.li.classList.add("is-drop"); }}

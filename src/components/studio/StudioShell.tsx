@@ -10,18 +10,19 @@ import { REEL_DEFAULTS } from "@/lib/reel/types";
 import { track } from "@/lib/telemetry";
 import { useIdleReveal } from "@/lib/use-idle-reveal";
 import FlybyBar from "./FlybyBar";
+import { useReleaseKeptPhotos } from "./pending-photos";
 import ReelStage from "./ReelStage";
 import { stageFor, stageStopsPlayback } from "./reel-style";
+import StudioAlerts from "./StudioAlerts";
 import StudioInspector from "./StudioInspector";
 import StudioRail from "./StudioRail";
 import StudioTimeline, { SEEK_INTO_S, type ReelInfo } from "./StudioTimeline";
 import StudioTopBar from "./StudioTopBar";
-import { DROP_TEXT, leftOutText, planDrop, replaceQuestion } from "./route-drop";
+import { HereContext, useAddHere } from "./useAddHere";
 import { hasRoute, needsStory, useStudio, type StudioView } from "./useStudio";
-import { useRouteDrop } from "./useRouteDrop";
 import { useEmbedChange } from "./useEmbedChange";
 import { useStudioActions } from "./useStudioActions";
-import { alertsHeightRef } from "./alerts-height";
+import { useStudioDrop } from "./useStudioDrop";
 
 // The Studio: the trip's map full-bleed behind floating glass panels (top bar, icon
 // rail, one inspector, bottom bar). State lives in useStudio; network calls in useStudioActions.
@@ -33,20 +34,19 @@ import { alertsHeightRef } from "./alerts-height";
 // Guards kept from the old Studio: unsaved-changes prompt before switching trip,
 // `beforeunload` while dirty, a global error toast, LIVE warnings before delete and
 // unpublish (Trips, Share), no self-revoke (Team), Stop for a running flight, and a save that would switch a live embed's film.
-// A route file dropped anywhere is imported; on a trip that already has a route it asks first.
+// A file dropped anywhere is a route to import (asked first on a trip with one) or photos to add (useStudioDrop).
+// Photos are added and placed where the film is through `HereContext` (useAddHere.ts); kept ones go with the Studio.
 
 export default function StudioShell({ baseUrl, userId }: { baseUrl: string; userId: string }) {
   const draft = useStudio((s) => s.draft);
   const dirty = useStudio((s) => s.dirty);
-  const error = useStudio((s) => s.error);
   const view = useStudio((s) => s.view);
   const playing = useStudio((s) => s.playing);
   const addMode = useStudio((s) => s.addMode);
-  const pendingNav = useStudio((s) => s.pendingNav);
   const section = useStudio((s) => s.section);
   const opened = useStudio((s) => s.opened);
-  const { setError, setPlaying, setView, addMarker, patchMarker, confirmNav, cancelNav, openSection, selectMarker } = useStudio.getState();
-  const { refresh, refreshEditors, importFile } = useStudioActions();
+  const { setPlaying, setView, addMarker, patchMarker, openSection, selectMarker } = useStudio.getState();
+  const { refresh, refreshEditors } = useStudioActions();
   // The fly-by is driven by tokens TripGlobe watches: each bump starts (or stops) one flight.
   const [playToken, setPlayToken] = useState(0);
   const [stopToken, setStopToken] = useState(0);
@@ -71,26 +71,8 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const lastStage = useRef(stage);
   useEffect(() => { if (stageStopsPlayback(lastStage.current, stage) && useStudio.getState().playing) setPlaying(false); lastStage.current = stage; }, [stage, setPlaying]);
 
-  // A route dropped on a trip that has one waits for the editor's answer: a drop is far easier to
-  // make by accident than the file picker, and the trip may be live. Tied to the trip it was dropped
-  // on (`opened`), so opening another trip drops the question rather than asking it of that one.
-  const [pendingRoute, setPendingRoute] = useState<{ file: File; leftOut: number; openedAt: number } | null>(null);
-  const askReplace = pendingRoute?.openedAt === opened ? pendingRoute : null;
-  const importDropped = async (file: File, leftOut: number) => {
-    const format = await importFile(file);
-    if (!format) return; // importFile has shown why
-    track("plot_import", { props: { format, from: "studio_drop" } });
-    if (leftOut) setError(leftOutText(file.name, leftOut));
-  };
-  const dropping = useRouteDrop((files) => {
-    const plan = planDrop(files);
-    if (!plan) return;
-    if ("refuse" in plan) { setError(plan.refuse); return; }
-    const st = useStudio.getState();
-    if (!hasRoute(st.draft)) { void importDropped(plan.route, plan.leftOut); return; }
-    setError(""); // an earlier toast is not about this question
-    setPendingRoute({ file: plan.route, leftOut: plan.leftOut, openedAt: st.opened });
-  });
+  const drop = useStudioDrop();
+  useReleaseKeptPhotos();
 
   // Warn before the tab closes with unsaved work.
   useEffect(() => {
@@ -135,16 +117,17 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
     setView(v);
     track("trip_view_switch", { props: { view: v } });
   };
+  const here = useAddHere(playhead, reelOn && draft && !needsStory(draft) ? reelInfo : null, changeView); // no playhead to place at until the day is chosen
 
   const routed = hasRoute(draft);
-  return (
+  return (<HereContext value={here}>
     <div className={"st" + (playing && !revealed ? " is-quiet" : "")} data-panel={section ? "open" : "closed"} data-view={reelOn ? "reel" : view} data-stage={stage}
       {...bind} onKeyDown={wake} onFocus={wake}>
       <div className="st-stage">
         {draft && routed ? (
           <TripGlobe route={draft.route} markers={draft.markers} color={draft.color} fly={draft.fly}
             playToken={playToken} stopToken={stopToken + (reelOn ? 1 : 0)} editable addMode={addMode && view === "flyby"}
-            onAddMarker={(ll) => addMarker({ lat: ll.lat, lng: ll.lng, label: "New marker", poiType: "other" })}
+            onAddMarker={(ll) => { if (!here.mapClick(ll)) addMarker({ lat: ll.lat, lng: ll.lng, label: "New marker", poiType: "other" }); }}
             onMoveMarker={(i, ll) => patchMarker(i, { lat: ll.lat, lng: ll.lng })} onFlyingChange={setPlaying} />
         ) : (
           <div className="st-empty">
@@ -161,31 +144,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
 
       <StudioTopBar onView={changeView} />
 
-      {(pendingNav || askReplace || error || embedChange) && (
-        <div className="st-alerts" ref={alertsHeightRef}>
-          {embedChange && section !== "share" && !(section === "look" && view === "flyby") && <div className="st-unsaved st-glass" role="alert"><span>{embedChange}</span></div>}
-          {pendingNav && (
-            <div className="st-unsaved st-glass" role="alertdialog" aria-label="Unsaved changes">
-              <span>You have unsaved changes on this trip.</span>
-              <button type="button" className="st-btn" onClick={confirmNav}>Discard changes</button>
-              <button type="button" className="st-btn is-primary" onClick={cancelNav}>Keep editing</button>
-            </div>
-          )}
-          {askReplace && (
-            <div className="st-unsaved st-glass" role="alertdialog" aria-label="Replace the route">
-              <span>{replaceQuestion(askReplace.file.name)}</span>
-              <button type="button" className="st-btn" onClick={() => { setPendingRoute(null); void importDropped(askReplace.file, askReplace.leftOut); }}>{DROP_TEXT.replace}</button>
-              <button type="button" className="st-btn is-primary" onClick={() => setPendingRoute(null)}>{DROP_TEXT.keep}</button>
-            </div>
-          )}
-          {error && (
-            <div className="st-toast st-glass" role="alert">
-              <span>{error}</span>
-              <button type="button" onClick={() => setError("")} aria-label="Dismiss">✕</button>
-            </div>
-          )}
-        </div>
-      )}
+      <StudioAlerts embedChange={embedChange} askReplace={drop.askReplace} onReplace={drop.replace} onKeep={drop.keep} />
 
       <StudioRail />
       <StudioInspector baseUrl={baseUrl} userId={userId} reel={reelInfo} onView={changeView} onPickMarker={pickMarker} />
@@ -194,7 +153,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
         draft && reelInfo && <StudioTimeline info={reelInfo} playhead={playhead} disabled={needsStory(draft)} />
       ) : draft && <FlybyBar draft={draft} routed={routed} playing={playing} onPlay={() => setPlayToken((n) => n + 1)} onStop={stop} />}
 
-      {dropping && <div className="st-dropzone" role="status"><p>{DROP_TEXT.target}</p></div>}
+      {drop.target && <div className="st-dropzone" role="status"><p>{drop.target}</p></div>}
     </div>
-  );
+  </HereContext>);
 }

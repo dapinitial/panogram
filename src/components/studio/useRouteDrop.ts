@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 
 // Files dragged from the desktop anywhere over the Studio. Listens on the window while the Studio
-// is mounted and reports whether to show the drop target; `onDrop` gets the dropped files.
+// is mounted and reports whether to show the drop target, and for what: "photos" or other "files"
+// (kindOf; a browser that gives no item types says "files"); `onDrop` gets the dropped files.
 //
 // - Only a drag that carries files counts: not text, and not a drag that began in this page
 //   (a photo thumbnail, selected text), which may carry "Files" in Chrome too.
@@ -24,17 +25,26 @@ const QUIET_MS = 1000;
 const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
 const isTextField = (t: EventTarget | null) => t instanceof Element && !!t.closest("input, textarea, [contenteditable]:not([contenteditable='false'])");
 
-export function useRouteDrop(onDrop: (files: File[]) => void): boolean {
-  const [over, setOver] = useState(false);
+export type DragKind = "files" | "photos";
+// Item types are readable while dragging (names are not): some image and nothing that may be a route
+// (a route's type is JSON, GPX, or none at all) reads as photos; a drop's other files are named after it.
+const kindOf = (e: DragEvent): DragKind => {
+  const items = Array.from(e.dataTransfer?.items ?? []).filter((i) => i.kind === "file");
+  const maybeRoute = items.some((i) => !i.type || /json|gpx/.test(i.type));
+  return !maybeRoute && items.some((i) => i.type.startsWith("image/")) ? "photos" : "files";
+};
+
+export function useRouteDrop(onDrop: (files: File[]) => void): DragKind | null {
+  const [over, setOver] = useState<DragKind | null>(null);
   const handler = useRef(onDrop);
   useEffect(() => { handler.current = onDrop; }, [onDrop]);
 
   useEffect(() => {
     let fromPage = false; // the drag began in this document
     let timer = 0;
-    const hide = () => { window.clearTimeout(timer); setOver(false); };
+    const hide = () => { window.clearTimeout(timer); setOver(null); };
     const hideSoon = (ms: number) => { window.clearTimeout(timer); timer = window.setTimeout(hide, ms); };
-    const show = () => { hideSoon(QUIET_MS); setOver(true); };
+    const show = (e: DragEvent) => { hideSoon(QUIET_MS); setOver(kindOf(e)); };
     const ours = (e: DragEvent) => !fromPage && hasFiles(e);
     const prevent = (e: DragEvent) => { if (hasFiles(e) || !isTextField(e.target)) e.preventDefault(); };
 
@@ -48,14 +58,14 @@ export function useRouteDrop(onDrop: (files: File[]) => void): boolean {
     const onEnter = (e: DragEvent) => {
       if (!ours(e)) return;
       e.preventDefault();
-      show();
+      show(e);
     };
     const onOver = (e: DragEvent) => {
       const taken = e.defaultPrevented; // a drop zone inside the page wants this drag
       prevent(e);
       if (!ours(e) || taken) { if (!fromPage) hide(); return; }
       if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-      show();
+      show(e);
     };
     const onLeave = (e: DragEvent) => { if (ours(e)) hideSoon(LEAVE_MS); };
     const onDropEvent = (e: DragEvent) => {

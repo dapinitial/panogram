@@ -5,11 +5,13 @@ import { pinLabelParts } from "@/lib/pin-label";
 import { MAX_PHOTOS_PER_MARKER } from "@/lib/reel/types";
 import { tripPoi } from "@/lib/trip-poi";
 import PhotoDrop from "./PhotoDrop";
+import PhotoLink, { LinkMark } from "./PhotoLink";
 import { useStudio, type PhotoFrom, type PhotoTo } from "./useStudio";
 
-// A marker's photos (inside its open row) and the Unplaced tray (under the list). Every move has
+// A marker's photos (inside its open row); the Unplaced tray is UnplacedTray.tsx. Every move has
 // two ways in: drag and drop, and buttons plus Move to… for keyboard and touch. Remove drops the
 // URL only; the file stays in storage. All of it goes through the store, so it is unsaved until Save.
+// Each photo has its optional link (PhotoLink).
 
 const DRAG_TYPE = "application/x-st-photo";
 
@@ -34,13 +36,13 @@ const nameOf = (m: { label: string; poiType: string }) => m.label.trim() || trip
 const optionName = (m: { label: string; poiType: string }) => pinLabelParts(nameOf(m), tripPoi(m.poiType).safetyCritical).title;
 
 /** A stable key per photo: its URL, plus how many times it came earlier in the list (the same file can be added twice). */
-function keysOf(urls: string[]): string[] {
+export function keysOf(urls: string[]): string[] {
   const seen = new Map<string, number>();
   return urls.map((u) => { const n = seen.get(u) ?? 0; seen.set(u, n + 1); return `${u}#${n}`; });
 }
-const at = (key: string | undefined, act: string) => key === undefined ? null : `[data-photo="${CSS.escape(key)}"] [data-act="${act}"]`;
+export const at = (key: string | undefined, act: string) => key === undefined ? null : `[data-photo="${CSS.escape(key)}"] [data-act="${act}"]`;
 /** After a move or remove the list re-renders: put focus on the first of these that is there and enabled. */
-function refocus(box: HTMLElement | null, selectors: (string | null)[]) {
+export function refocus(box: HTMLElement | null, selectors: (string | null)[]) {
   requestAnimationFrame(() => {
     for (const sel of selectors) {
       const el = sel ? box?.querySelector<HTMLElement>(sel) : null;
@@ -51,17 +53,19 @@ function refocus(box: HTMLElement | null, selectors: (string | null)[]) {
 
 /**
  * Where to send one photo: a select, then a Move button, so arrow keys on a closed select never move it.
- * Lists every other marker (full ones disabled) and, for a photo on a marker, Unplaced.
+ * Lists every other marker (full ones disabled) and, for a photo on a marker, Unplaced. With nowhere to
+ * move it (a tray photo on a trip with no markers) it is not shown: the tray's own buttons place it.
  */
-function MoveTo({ from, label, here, onMoved }: { from: PhotoFrom; label: string; here?: number; onMoved: () => void }) {
+export function MoveTo({ from, label, here, onMoved }: { from: PhotoFrom; label: string; here?: number; onMoved: () => void }) {
   const markers = useStudio((s) => s.draft?.markers);
   const [to, setTo] = useState("");
   if (!markers) return null;
-  const toTray = here !== undefined, none = !toTray && !markers.length;
+  const toTray = here !== undefined;
+  if (!toTray && !markers.length) return null;
   return (
     <span className="st-move">
-      <select aria-label={`Where to move ${label}`} value={to} disabled={none} data-act="move-to" onChange={(e) => setTo(e.target.value)}>
-        <option value="">{none ? "Add a marker first" : "Move to…"}</option>
+      <select aria-label={`Where to move ${label}`} value={to} data-act="move-to" onChange={(e) => setTo(e.target.value)}>
+        <option value="">Move to…</option>
         {markers.map((m, i) => i === here ? null : (
           <option key={i} value={i} disabled={(m.photos?.length ?? 0) >= MAX_PHOTOS_PER_MARKER}>{i + 1}. {optionName(m)}</option>
         ))}
@@ -100,6 +104,7 @@ export default function MarkerPhotos({ i }: { i: number }) {
                 <span className="st-thumb">
                   {/* eslint-disable-next-line @next/next/no-img-element -- storage URLs of any size, shown as small thumbnails */}
                   <img src={url} alt={label} loading="lazy" draggable={false} />
+                  <LinkMark url={url} />
                   <span className="st-thumb-tools">
                     <button type="button" data-act="earlier" disabled={j === 0} aria-label={`Move ${label} earlier`}
                       onClick={() => { movePhotoTo(from, i, j - 1); refocus(box.current, [at(key, "earlier"), at(key, "later")]); }}>‹</button>
@@ -110,6 +115,7 @@ export default function MarkerPhotos({ i }: { i: number }) {
                   </span>
                 </span>
                 <MoveTo from={from} label={label} here={i} onMoved={() => refocus(box.current, [at(key, "move-to"), at(next, "move-to"), at(prev, "move-to"), addButton])} />
+                <PhotoLink url={url} label={label} />
               </li>
             );
           })}
@@ -119,37 +125,5 @@ export default function MarkerPhotos({ i }: { i: number }) {
         ? <p className="st-hint">{MAX_PHOTOS_PER_MARKER} photos, the most a marker holds.</p>
         : <PhotoDrop marker={i} />}
     </div>
-  );
-}
-
-/** Photos with no place on the route yet. Each can be dragged onto a marker row, sent to one with Move to…, or removed. */
-export function UnplacedTray() {
-  const tray = useStudio((s) => s.draft?.fly.reel?.unplacedPhotos);
-  const removePhoto = useStudio((s) => s.removePhoto);
-  const box = useRef<HTMLElement>(null);
-  if (!tray?.length) return null;
-  const n = tray.length, keys = keysOf(tray);
-
-  return (
-    <section className="st-tray" aria-label="Unplaced photos" ref={box}>
-      <h3>Unplaced <span>{n}</span></h3>
-      <p className="st-hint">No position on the route. Drag each onto a marker, or pick one and press Move.</p>
-      <ul className="st-list">
-        {tray.map((url, k) => {
-          const label = `Unplaced photo ${k + 1} of ${n}`, key = keys[k], next = keys[k + 1], prev = keys[k - 1];
-          return (
-            <li key={key} data-photo={key} className="st-tray-item" draggable onDragStart={(e) => dragPhoto(e, { tray: k })}>
-              <span className="st-thumb">
-                {/* eslint-disable-next-line @next/next/no-img-element -- storage URLs of any size, shown as small thumbnails */}
-                <img src={url} alt={label} loading="lazy" draggable={false} />
-              </span>
-              <MoveTo from={{ tray: k }} label={label} onMoved={() => refocus(box.current, [at(key, "move-to"), at(next, "move-to"), at(prev, "move-to")])} />
-              <button type="button" className="st-x" data-act="remove" aria-label={`Remove ${label}`}
-                onClick={() => { removePhoto({ tray: k }); refocus(box.current, [at(next, "remove"), at(prev, "remove")]); }}>✕</button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }

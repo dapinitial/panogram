@@ -121,3 +121,103 @@ describe("importing a route file", () => {
     expect(useStudio.getState().dirty).toBe(false); expect(useStudio.getState().error).toMatch(/not used/);
   });
 });
+
+const { keepPending, isPending, forgetAll } = await import("./pending-photos");
+
+describe("saving a trip with photos kept on this computer", () => {
+  const ID = "1d60f21d-256c-4d6a-b98c-5b2cbec6c4a2";
+  const jpeg = (name: string) => new File([name], name, { type: "image/jpeg" });
+  const savedAs = (d: { title: string }) => ({ trip: { ...d, id: ID, slug: "pico", published: false, createdAt: "2026-01-01" } as unknown as Trip });
+  // A fake upload: each kept file "uploads" to an https URL named after it, unless told to fail.
+  const fake = (fail: string[] = [], during?: () => void) => vi.fn(async (_id: string, f: File) => {
+    during?.();
+    return fail.includes(f.name) ? { error: "The upload was refused. Check you are signed in as an editor." } : { url: `https://cdn/${f.name}.jpg` };
+  });
+  beforeEach(() => { useStudio.setState(useStudio.getInitialState()); updateTrip.mockReset(); updateTrip.mockImplementation(async (_id, input) => savedAs(input)); forgetAll(); });
+
+  it("uploads each kept photo once and swaps its address in the draft and in what is sent, links included", async () => {
+    const a = keepPending(jpeg("a")), b = keepPending(jpeg("b"));
+    const d = draft([a, "https://cdn/old.jpg"], [a, b]); // the same photo on a marker and in the tray
+    useStudio.setState({ draft: { ...d, fly: { reel: { ...d.fly.reel, photoLinks: { [a]: "https://album/1" } } } }, dirty: true });
+    const upload = fake();
+    await studioActions.save(upload);
+    expect(upload).toHaveBeenCalledTimes(2);
+    const sent = updateTrip.mock.calls[0][1];
+    expect(sent.markers[0].photos).toEqual(["https://cdn/a.jpg", "https://cdn/old.jpg"]);
+    expect(sent.fly.reel).toEqual({ unplacedPhotos: ["https://cdn/a.jpg", "https://cdn/b.jpg"], photoLinks: { "https://cdn/a.jpg": "https://album/1" } });
+    expect(useStudio.getState().draft!.markers[0].photos).toEqual(sent.markers[0].photos);
+    expect(useStudio.getState().dirty).toBe(false);
+    expect(isPending(a) || isPending(b)).toBe(false); // released once the draft no longer holds them
+  });
+
+  it("writes nothing when an upload fails, keeps what did upload, and a second save uploads only what is left", async () => {
+    const a = keepPending(jpeg("a")), b = keepPending(jpeg("b")), c = keepPending(jpeg("c"));
+    useStudio.setState({ draft: draft([a, b, c]), dirty: true });
+    await studioActions.save(fake(["b"]));
+    expect(updateTrip).not.toHaveBeenCalled();
+    expect(useStudio.getState().error).toBe("1 of 3 photos could not be uploaded, so the trip was not saved. The upload was refused. Check you are signed in as an editor.");
+    expect(useStudio.getState().busy).toBe(false); expect(useStudio.getState().dirty).toBe(true);
+    expect(useStudio.getState().draft!.markers[0].photos).toEqual(["https://cdn/a.jpg", b, "https://cdn/c.jpg"]);
+    expect(isPending(b)).toBe(true);
+
+    const again = fake();
+    await studioActions.save(again);
+    expect(again).toHaveBeenCalledOnce(); expect(again.mock.calls[0][1].name).toBe("b");
+    expect(updateTrip.mock.calls[0][1].markers[0].photos).toEqual(["https://cdn/a.jpg", "https://cdn/b.jpg", "https://cdn/c.jpg"]);
+  });
+
+  it("sends what the save started from when a photo is removed while uploading, and keeps the removal unsaved", async () => {
+    const a = keepPending(jpeg("a")), b = keepPending(jpeg("b"));
+    useStudio.setState({ draft: { ...draft([a, b]), markers: [{ lat: 19, lng: -97, label: "Hut", poiType: "other" as const, photos: [a, b] }] }, dirty: true });
+    let once = false;
+    await studioActions.save(fake([], () => { if (!once) { once = true; useStudio.getState().removePhoto({ marker: 0, index: 1 }); } }));
+    expect(updateTrip.mock.calls[0][1].markers[0].photos).toEqual(["https://cdn/a.jpg", "https://cdn/b.jpg"]);
+    expect(useStudio.getState().draft!.markers[0].photos).toEqual(["https://cdn/a.jpg"]);
+    expect(useStudio.getState().dirty).toBe(true);
+  });
+
+  it("never gives a trip opened while uploading this trip's photos", async () => {
+    const a = keepPending(jpeg("a"));
+    useStudio.setState({ draft: draft([a]), dirty: true });
+    const other = { ...draft([]), id: "2", slug: "other", title: "Other", createdAt: "" } as unknown as Trip;
+    await studioActions.save(fake([], () => useStudio.getState().selectTrip(other)));
+    expect(useStudio.getState().draft!.title).toBe("Other");
+    expect(useStudio.getState().draft!.markers[0].photos).toEqual([]); // its own (empty) photos, nothing added
+    expect(updateTrip.mock.calls[0][1].markers[0].photos).toEqual(["https://cdn/a.jpg"]); // the trip it started on is saved
+  });
+
+  it("refuses, as before, a kept photo when there is no upload to send it with", async () => {
+    useStudio.setState({ draft: draft([keepPending(jpeg("a"))]), dirty: true });
+    await studioActions.save();
+    expect(updateTrip).not.toHaveBeenCalled(); expect(useStudio.getState().error).toMatch(/never uploaded/);
+  });
+
+  it("drops the links of photos no longer in the trip from what is sent", async () => {
+    const d = draft(["https://cdn/a.jpg"]);
+    useStudio.setState({ draft: { ...d, fly: { reel: { photoLinks: { "https://cdn/a.jpg": "https://album/1", "https://cdn/gone.jpg": "https://album/2" } } } }, dirty: true });
+    await studioActions.save(fake());
+    expect(updateTrip.mock.calls[0][1].fly).toEqual({ reel: { photoLinks: { "https://cdn/a.jpg": "https://album/1" } } });
+  });
+});
+
+describe("a photo's link, set then removed before saving an old trip", () => {
+  beforeEach(() => { useStudio.setState(useStudio.getInitialState()); updateTrip.mockReset(); updateTrip.mockResolvedValue({ error: "stub" }); });
+
+  it("sends back exactly the fly it loaded", async () => {
+    const { withPhotoLink } = await import("@/lib/reel/photo-links");
+    for (const fly of [{ intro: "space" as const, pitch: 60 }, { pitch: 60, reel: { story: "day" as const } }]) {
+      updateTrip.mockClear();
+      const markers = [{ lat: 19, lng: -97, label: "Hut", poiType: "camp" as const, photos: ["https://cdn/a.jpg"] }];
+      const old = { id: "1d60f21d-256c-4d6a-b98c-5b2cbec6c4a2", slug: "pico", title: "Pico", region: "MX", route: draft([]).route, markers, color: "#57eaff",
+        summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: true, fly, createdAt: "2025-01-01" } as Trip;
+      const loaded = structuredClone(fly);
+      useStudio.getState().selectTrip(old);
+      const links = () => useStudio.getState().draft?.fly.reel?.photoLinks;
+      useStudio.getState().patchReel({ photoLinks: withPhotoLink(links(), "https://cdn/a.jpg", "https://album/1") });
+      expect(links()).toEqual({ "https://cdn/a.jpg": "https://album/1" });
+      useStudio.getState().patchReel({ photoLinks: withPhotoLink(links(), "https://cdn/a.jpg", undefined) });
+      await studioActions.save();
+      expect(updateTrip.mock.calls[0][1].fly).toStrictEqual(loaded);
+    }
+  });
+});

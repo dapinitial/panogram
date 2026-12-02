@@ -1,8 +1,9 @@
 // The Studio's photo edits as pure functions over a draft: adding a drop's results, moving,
 // reordering and removing, and the check that keeps unsaved local previews out of a saved trip.
 // No store, network or DOM: useStudio calls these inside its `edit`, so every change marks the
-// draft unsaved. Removing only drops a URL: the uploaded file stays in storage.
-import type { TripMarker } from "@/lib/db";
+// draft unsaved. Removing only drops a URL (and the photo's link): the uploaded file stays in storage.
+import type { FlyConfig, TripMarker } from "@/lib/db";
+import { withPhotoLink } from "@/lib/reel/photo-links";
 import { placePhotos, placementTracks, type GeoPhoto } from "@/lib/reel/photo-place";
 import { MAX_PHOTOS_PER_MARKER, type ReelConfig } from "@/lib/reel/types";
 import type { Draft } from "./useStudio";
@@ -99,17 +100,34 @@ export function movePhoto(d: Draft, from: PhotoFrom, to: PhotoTo, at?: number): 
   return { draft: tray ? withTray(next, tray) : next, removed };
 }
 
-/** Drop a photo's URL (the file stays in storage). Null when there is no such photo, so nothing is marked unsaved. */
+/** The draft without `url`'s link once that photo is nowhere in it (the same photo can sit twice); no links left is no key, and no empty reel. */
+function dropLinkOf(d: Draft, url: string): Draft {
+  const links = d.fly.reel?.photoLinks;
+  if (!links || !Object.hasOwn(links, url) || [...d.markers.flatMap((m) => m.photos ?? []), ...trayOf(d)].includes(url)) return d;
+  return withReelKey(d, "photoLinks", withPhotoLink(links, url, undefined));
+}
+
+/** The draft with one reel setting set, or without its key when undefined; no settings left is no reel key (as an old trip was loaded). */
+export function withReelKey<K extends keyof ReelConfig>(d: Draft, key: K, value: ReelConfig[K]): Draft {
+  const reel: ReelConfig = { ...d.fly.reel, [key]: value };
+  if (value === undefined) delete reel[key];
+  const fly: FlyConfig = { ...d.fly, reel };
+  if (!Object.keys(reel).length) delete fly.reel;
+  return { ...d, fly };
+}
+
+/** Drop a photo's URL (the file stays in storage), and its link. Null when there is no such photo, so nothing is marked unsaved. */
 export function removePhoto(d: Draft, from: PhotoFrom): PhotoEdit | null {
   if ("tray" in from) {
     const tray = trayOf(d);
     if (from.tray < 0 || from.tray >= tray.length) return null;
-    return { draft: withTray(d, tray.filter((_, j) => j !== from.tray)), removed: [] };
+    return { draft: dropLinkOf(withTray(d, tray.filter((_, j) => j !== from.tray)), tray[from.tray]), removed: [] };
   }
-  if (d.markers[from.marker]?.photos?.[from.index] === undefined) return null;
+  const url = d.markers[from.marker]?.photos?.[from.index];
+  if (url === undefined) return null;
   const after = d.markers.map((m, i) => (i === from.marker ? withPhotos(m, (m.photos ?? []).filter((_, j) => j !== from.index)) : m));
   const { markers, removed } = pruneEmptied(d.markers, after);
-  return { draft: { ...d, markers }, removed };
+  return { draft: dropLinkOf({ ...d, markers }, url), removed };
 }
 
 /** Selection after markers were removed: cleared if its marker went, shifted down past the ones before it. */

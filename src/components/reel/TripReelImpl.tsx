@@ -9,10 +9,12 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { BRAND } from "@/lib/brand";
 import { distanceM } from "@/lib/geo";
 import { ON_ROUTE_M } from "@/lib/reel/beats";
+import { drawnLinks } from "@/lib/reel/photo-links";
 import { createPlayhead } from "@/lib/reel/playhead";
 import { buildTimeline } from "@/lib/reel/timeline";
 import { buildTrack } from "@/lib/reel/track";
 import { REEL_DEFAULTS } from "@/lib/reel/types";
+import { installExport } from "./reel-export";
 import { cameraFor, createPaintContext, paintFrame, reelStyle, setRouteColor, setWeather } from "./reel-map";
 import ReelOverlay, { type ReelOverlayHandle } from "./ReelOverlay";
 import { createBeatPins, createPeakPins, type ReelPins } from "./ReelPins";
@@ -54,10 +56,12 @@ export default function TripReelImpl(props: TripReelProps) {
   const onEndedRef = useRef(props.onEnded); useEffect(() => { onEndedRef.current = props.onEnded; });
   const onReadyRef = useRef(props.onReady); useEffect(() => { onReadyRef.current = props.onReady; });
   const headlamps = config.headlamps ?? REEL_DEFAULTS.headlamps;
+  // Photo links are drawn only where a viewer can click (never in export), and only valid ones: none, no link at all.
+  const links = useMemo(() => (mode === "export" ? undefined : drawnLinks(config.photoLinks)), [mode, config.photoLinks]);
   useEffect(() => { ctx.current.headlamps = headlamps; dirty.current = true; }, [headlamps]);
 
   useEffect(() => {
-    if (timeline) onReadyRef.current?.({ totalS: timeline.totalS, beats: timeline.beats, phases: timeline.phases });
+    if (timeline) onReadyRef.current?.({ totalS: timeline.totalS, beats: timeline.beats, phases: timeline.phases, frame: timeline.frame });
   }, [timeline]);
 
   useEffect(() => {
@@ -156,27 +160,13 @@ export default function TripReelImpl(props: TripReelProps) {
     }));
 
     // Export: draw the instant t and resolve once its tiles are in and it has painted.
-    const w = window as unknown as { __reel?: unknown };
-    if (exportMode) {
-      w.__reel = {
-        get totalS() { return timelineRef.current?.totalS ?? 0; },
-        frame: async (t: number) => {
-          // A map that never loads (bad token, no WebGL) must not hang the capture script. Fonts first: labels are measured in them.
-          const ok = await Promise.race([Promise.all([loaded, document.fonts.ready]).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30000))]);
-          if (!ok || dead) return false;
-          playheadRef.current.seek(Math.min(Math.max(t, 0), timelineRef.current?.totalS ?? 0));
-          paint(playheadRef.current.now());
-          await Promise.all([settle(5000), overlay.current?.ready()]);
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          return !dead;
-        },
-      };
-    }
+    const unExport = exportMode ? installExport({ loaded, dead: () => dead, playhead: () => playheadRef.current, timeline: () => timelineRef.current,
+      paint, settle, ready: () => overlay.current?.ready() }) : null;
 
     return () => {
       dead = true; cancelAnimationFrame(raf); sized.disconnect();
       peaks.remove(); beatPins.current?.remove(); beatPins.current = null;
-      if (exportMode) delete w.__reel;
+      unExport?.();
       liveMap.current = null; setLoadedMap(null);
       if (!exportMode) setCovered(true); // a rebuilt map lifts its own cover again
       map.remove();
@@ -202,6 +192,8 @@ export default function TripReelImpl(props: TripReelProps) {
   const summitMarked = markers.some((m) => m.poiType === "summit" && distanceM(m.lat, m.lng, top.lat, top.lng) <= ON_ROUTE_M);
   const embed = mode === "embed";
   const toggle = () => setSelfPlaying((p) => !p);
+  // A photo's link opened: the film pauses (the embed's own clock, or the Studio's).
+  const linkOpened = () => { if (embed) setSelfPlaying(false); else props.onLinkOpen?.(); };
   // In embed the whole frame is the play / pause control, by pointer and by keyboard.
   const control = embed ? {
     role: "button", tabIndex: 0, "aria-label": selfPlaying ? "Pause the reel" : "Play the reel", onClick: toggle,
@@ -212,7 +204,8 @@ export default function TripReelImpl(props: TripReelProps) {
       <div className="reel-map" ref={box} />
       <ReelOverlay ref={overlay} track={track} title={props.title} region={props.region} kicker={config.kicker?.trim() ?? ""}
         units={config.units ?? REEL_DEFAULTS.units} topWord={summitMarked ? "Summit" : "High point"} oneWay={span !== "full"}
-        logoUrl={BRAND.logoUrl} covered={covered && !err} confetti={config.confetti ?? REEL_DEFAULTS.confetti} steppable={mode !== "export" && !playing} />
+        logoUrl={BRAND.logoUrl} covered={covered && !err} confetti={config.confetti ?? REEL_DEFAULTS.confetti} steppable={mode !== "export" && !playing}
+        links={links} onAddPhoto={mode === "studio" ? props.onAddPhoto : undefined} onLinkOpen={linkOpened} />
       {embed && !selfPlaying && !covered && <span className="reel-play" aria-hidden="true"><span>▶</span></span>}
       {err && <p className="reel-note">{err}</p>}
     </div>

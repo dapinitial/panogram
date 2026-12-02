@@ -10,7 +10,9 @@ import type { ReelConfig } from "@/lib/reel/types";
 // ?wide=1 → the reel filling the whole window as the embed shows it (/embed/<slug>?view=reel);
 // ?autoplay=0 → a trip set not to auto-play: the embed waits on the title frame for a tap;
 // ?camera=flyby → the fly-by's camera under the reel's overlay (?pitch=40..78, the fly-by's angle);
-// ?story=day → the Day story, with no clock.
+// ?story=day → the Day story, with no clock;
+// ?link=1 (with ?markers=1) → the two photos of "View" and the rappel note's photo, one of the two with a link:
+// the card's "See more ↗" on one photo and not the other, and on a safety-critical card.
 export const metadata = { title: "Reel — lab", robots: { index: false } };
 
 export default async function ReelLabPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -21,12 +23,13 @@ export default async function ReelLabPage({ searchParams }: { searchParams: Prom
   const at = (i: number) => { const p = f.route[0][i]; return { lat: p.lat, lng: p.lng }; };
   const markers: TripMarker[] = q.markers === "1" ? [
     { ...at(30), label: "Camp", poiType: "camp", caption: "Tents at the hut" },
-    { ...at(60), label: "Rappel", poiType: "rappel", caption: "Two bolts on the left" },
+    { ...at(60), label: "Rappel", poiType: "rappel", caption: "Two bolts on the left", ...(q.link === "1" && { photos: ["/panogram-mark.png"] }) },
     { ...at(90), label: "View", poiType: "other", photos: ["/panogram-mark.png", "/lab/kaf-logo-white.png"] },
   ] : plot.markers;
   const weather = q.wx === "snow" || q.wx === "rain" ? q.wx : undefined;
   const story: ReelConfig = q.story === "day" ? { story: "day" } : { story: "alpine-start", startClock: "01:00", summitClock: "07:05" };
-  const config: ReelConfig = { ...story, ...(weather && { weather }), ...(q.camera === "flyby" && { camera: "flyby" }) };
+  const links = q.link === "1" ? { photoLinks: { "/panogram-mark.png": "https://example.com/album" } } : {};
+  const config: ReelConfig = { ...story, ...links, ...(weather && { weather }), ...(q.camera === "flyby" && { camera: "flyby" }) };
   const flyPitch = q.pitch ? Number(q.pitch) : undefined;
   const reel = <TripReel mode={exportMode ? "export" : "embed"} route={plot.route} markers={markers}
     title={plot.title.split(" — ")[0]} region={f.region} color={plot.color ?? ""} config={config} flyPitch={flyPitch} autoplay={q.autoplay !== "0"} />;

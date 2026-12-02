@@ -5,6 +5,8 @@ import type { Playhead } from "@/lib/reel/playhead";
 import { LONG_REEL_S } from "@/lib/reel/timeline";
 import type { Timeline } from "@/lib/reel/types";
 import { track } from "@/lib/telemetry";
+import AddPhotoButton, { useTimelineDrop } from "./AddPhotoButton";
+import { SHEET_MEDIA } from "./sheet";
 import { useLaneFit } from "./useLaneFit";
 import { useStudio } from "./useStudio";
 
@@ -15,7 +17,7 @@ import { useStudio } from "./useStudio";
 // The playhead lives outside React; this bar follows it by subscription, so nothing here
 // re-renders while the reel plays.
 
-export type ReelInfo = { totalS: number; beats: Timeline["beats"]; phases: Timeline["phases"] };
+export type ReelInfo = { totalS: number; beats: Timeline["beats"]; phases: Timeline["phases"]; frame: Timeline["frame"] };
 type TimedBeat = ReelInfo["beats"][number];
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -66,6 +68,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
   // Where a press began. A press on a tick stays a click unless it moves, and then it scrubs too.
   const press = useRef<{ x: number } | null>(null);
   const { totalS, beats, phases } = info;
+  const drop = useTimelineDrop(lane); // a photo dragged from the Markers panel lands at the time under the pointer
 
   // Follow the playhead (aria-valuenow too: React renders it once as 0 and never rewrites it).
   // Also stop "playing" on the last frame: the reel parks there without calling onEnded when a
@@ -124,7 +127,8 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
   };
   const jump = (b: TimedBeat) => {
     seek(b.t + SEEK_INTO_S);
-    if (b.markerIndex !== undefined) selectMarker(b.markerIndex);
+    // A desktop opens the Markers panel at it (where its "+ Add photos here" is); on a phone that would cover the film.
+    if (b.markerIndex !== undefined) { if (window.matchMedia(SHEET_MEDIA).matches) useStudio.setState({ selectedMarker: b.markerIndex }); else selectMarker(b.markerIndex); }
   };
   const at = (t: number) => ({ left: `${(clamp(t, 0, totalS) / totalS) * 100}%` });
   const long = totalS > LONG_REEL_S;
@@ -135,6 +139,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
         aria-label={playing ? "Pause the reel" : "Play the reel"} title={disabled ? "Choose the kind of day first" : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true">{playing ? <path d="M8 5v14 M16 5v14" /> : <path d="M8 5l11 7-11 7z" />}</svg>
       </button>
+      <AddPhotoButton blocked={disabled ? "Choose the kind of day first" : undefined} />
       <div className="st-tl-time">
         <span ref={time}>0:00</span>
         <small className={long ? "is-long" : undefined} title={long ? "Longer than 90 seconds" : undefined}>{clock(totalS)}</small>
@@ -148,7 +153,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
           ))}
         </div>
         {/* Pointer scrubbing is a mouse and touch shortcut; keyboard users have the slider's keys. */}
-        <div className={"st-tl-track" + (disabled ? " is-disabled" : "")}
+        <div className={"st-tl-track" + (disabled ? " is-disabled" : "")} {...drop.bind}
           onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
           <div className="st-tl-bar" ref={lane} role="slider" tabIndex={disabled ? -1 : 0} aria-label="Scrub the reel"
             aria-disabled={disabled || undefined} aria-valuemin={0} aria-valuemax={Math.round(totalS)} aria-valuenow={0} onKeyDown={keys}>
@@ -162,6 +167,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
             ))}
           </div>
           <div className="st-tl-head" ref={head} />
+          {drop.line}
         </div>
         <div className="st-tl-phases" aria-hidden="true" ref={phaseBox}>
           {phases.map((p) => <span key={p.label} style={at(p.t)}>{p.label}</span>)}

@@ -36,7 +36,7 @@ export type StudioState = {
   patchMarker(i: number, p: Partial<TripMarker>): void; addMarker(m: TripMarker): void; removeMarker(i: number): void;
   applyImport(plot: AtlasPlot): void;
   addPhotos(photos: GeoPhoto[], openedAt: number, to?: PhotoTo): { placed: number } | null;
-  movePhoto(from: PhotoFrom, to: PhotoTo, at?: number): boolean; removePhoto(from: PhotoFrom): void;
+  movePhoto(from: PhotoFrom, to: PhotoTo, at?: number): boolean; removePhoto(from: PhotoFrom): void; editPhotos<R extends PhotoEdit>(fn: (d: Draft) => R | null): R | null;
   guarded(fn: () => void): void; confirmNav(): void; cancelNav(): void;
   selectTrip(t: Trip): void; newTrip(): void; loadDemo(): void;
   setView(v: StudioView): void; openSection(s: SectionId | null): void; selectMarker(i: number | null): void;
@@ -153,12 +153,10 @@ export const useStudio = create<StudioState>()((set, get) => {
       return { placed: r.placed };
     },
     // False when it cannot move (a full marker, or no such photo), so the caller can say so.
-    movePhoto: (from, to, at) => {
-      const d = get().draft, r = d && photo.movePhoto(d, from, to, at);
-      if (r) applyPhotos(r);
-      return !!r;
-    },
-    removePhoto: (from) => { const d = get().draft, r = d && photo.removePhoto(d, from); if (r) applyPhotos(r); },
+    movePhoto: (from, to, at) => !!get().editPhotos((d) => photo.movePhoto(d, from, to, at)),
+    removePhoto: (from) => { get().editPhotos((d) => photo.removePhoto(d, from)); },
+    // Any other photo edit (photo-place-at.ts): applied like the ones above, its result handed back.
+    editPhotos: (fn) => { const d = get().draft, r = d && fn(d); if (r) applyPhotos(r); return r ?? null; },
 
     guarded: (fn) => { if (get().dirty) set({ pendingNav: fn }); else fn(); },
     confirmNav: () => { const go = get().pendingNav; set({ pendingNav: null }); go?.(); },

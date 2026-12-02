@@ -34,6 +34,8 @@ export type EventName =
   | "trip_save"
   | "trip_view_switch"
   | "trip_photo_add"
+  | "trip_photo_place"
+  | "trip_photo_link"
   | "trip_marker_caption"
   | "reel_play"
   | "trip_reel_style"
