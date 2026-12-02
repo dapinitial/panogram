@@ -1522,7 +1522,8 @@ a.who:hover .handle { color: var(--ink); }
 .st-drop.is-compact { padding: 8px; }
 .st-drop.is-over { border-color: var(--st-acc); background: rgba(200, 255, 92, 0.08); }
 .st-photos { display: grid; gap: 8px; }
-.st-thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 112px)); gap: 6px; }
+.st-thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 148px)); gap: 8px; }
+.st-thumb-item { display: grid; gap: 4px; cursor: grab; }
 .st-thumb { position: relative; display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, 0.06); cursor: grab; }
 .st-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .st-thumb-tools { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; gap: 2px; padding: 3px; background: linear-gradient(transparent, rgba(4, 5, 11, 0.85)); }
@@ -1533,8 +1534,15 @@ a.who:hover .handle { color: var(--ink); }
 .st-tray h3 { margin: 0; font: 600 10px var(--font-m); letter-spacing: 0.14em; text-transform: uppercase; color: var(--st-dim); }
 .st-tray h3 span { color: var(--st-ink); margin-left: 4px; }
 .st-tray-item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 8px; cursor: grab; }
-.st-tray-item select { width: 100%; height: 36px; padding: 0 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--st-line); color: var(--st-ink); font: 500 13px var(--font-b); }
-.st-tray-item option { color: var(--st-ink); background: #0c0e1c; }
+/* Move to…: a select, then a Move button, so a closed select's arrow keys never move a photo. */
+.st-move { display: flex; gap: 4px; min-width: 0; }
+.st-move select { flex: 1; min-width: 0; height: 30px; padding: 0 6px; border-radius: 9px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--st-line); color: var(--st-ink); font: 500 12px var(--font-b); }
+.st-move option { color: var(--st-ink); background: #0c0e1c; }
+.st .st-move button { flex: none; height: 30px; padding: 0 8px; border-radius: 9px; background: rgba(87, 234, 255, 0.1); border: 1px solid rgba(87, 234, 255, 0.3); color: var(--st-ink); font: 600 12px var(--font-b); }
+.st .st-move button:disabled { opacity: 0.35; }
+.st-tray-item .st-move select, .st .st-tray-item .st-move button { height: 36px; }
+.st-lab-refused { display: grid; gap: 12px; place-content: center; min-height: 100vh; padding: 24px; text-align: center; color: var(--ink); }
+.st-lab-refused a { color: #57eaff; }
 .st-marker.is-drop { border-color: var(--st-acc); background: rgba(200, 255, 92, 0.1); }
 .st-person { justify-content: space-between; padding: 8px 8px 8px 12px; font-size: 13px; }
 .st-person em { color: #57eaff; font-style: normal; font-size: 11px; }

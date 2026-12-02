@@ -17,12 +17,20 @@ export type UploadResult = { url: string } | { error: string };
 /** What the Studio calls to store one photo; the dev page passes a stand-in with the same shape. */
 export type UploadPhoto = (tripId: string, file: File) => Promise<UploadResult>;
 
-/** The copy that is uploaded: JPEG, at most PHOTO_MAX_EDGE on its long edge, no EXIF. Null when the file cannot be read as an image. */
-export function resizeTripPhoto(file: File): Promise<File | null> {
-  return downscaleTo(file, PHOTO_MAX_EDGE, PHOTO_QUALITY);
-}
-
+/** The only photo types a trip takes. The picker's `accept` limits the dialog, not a drop, so this is checked here. */
+export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const UNREADABLE = "Only JPEG, PNG or WebP photos can be added.";
+export const CANNOT_RESIZE = "This browser cannot resize photos.";
+
+/**
+ * The copy that is uploaded: JPEG, at most PHOTO_MAX_EDGE on its long edge, no EXIF; or why there is none.
+ * Any other type (GIF, BMP, AVIF, HEIC, ...) is refused by its declared type, before it is decoded.
+ */
+export async function resizeTripPhoto(file: File): Promise<{ file: File } | { error: string }> {
+  if (!PHOTO_TYPES.includes(file.type)) return { error: UNREADABLE };
+  const r = await downscaleTo(file, PHOTO_MAX_EDGE, PHOTO_QUALITY);
+  return "file" in r ? r : { error: r.error === "unsupported" ? CANNOT_RESIZE : UNREADABLE };
+}
 
 export async function uploadTripPhoto(tripId: string, file: File): Promise<UploadResult> {
   const sb = browserSupabase();
@@ -33,9 +41,9 @@ export async function uploadTripPhoto(tripId: string, file: File): Promise<Uploa
   // A trip id is a uuid; anything else must not shape a storage path.
   if (!/^[0-9a-f-]{36}$/i.test(tripId)) return { error: "Save the trip once, then add photos." };
   const small = await resizeTripPhoto(file);
-  if (!small) return { error: UNREADABLE };
+  if ("error" in small) return small;
   const path = `trips/${tripId}/${crypto.randomUUID()}.jpg`;
-  const { error } = await sb.storage.from(BUCKET).upload(path, small, { contentType: "image/jpeg", upsert: false });
+  const { error } = await sb.storage.from(BUCKET).upload(path, small.file, { contentType: "image/jpeg", upsert: false });
   if (error) return { error: "The upload was refused. Check you are signed in as an editor." };
   return { url: sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl };
 }

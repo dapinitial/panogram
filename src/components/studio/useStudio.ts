@@ -4,8 +4,12 @@ import { create } from "zustand";
 import type { AtlasPlot, FlyConfig, MapRoutePoint, Trip, TripMarker } from "@/lib/db";
 import { FEATURED, featuredPlot } from "@/lib/featured";
 import { hasRealDay } from "@/lib/reel/clock";
-import { placePhotos, placementTrack, type GeoPhoto } from "@/lib/reel/photo-place";
-import { MAX_PHOTOS_PER_MARKER, type ReelConfig } from "@/lib/reel/types";
+import type { GeoPhoto } from "@/lib/reel/photo-place";
+import type { ReelConfig } from "@/lib/reel/types";
+import * as photo from "./photo-edit";
+import type { PhotoEdit, PhotoFrom, PhotoTo } from "./photo-edit";
+
+export type { PhotoFrom, PhotoTo } from "./photo-edit";
 
 // The one place the Studio's state lives: the trip being edited and what is open.
 // Pure and synchronous on purpose (no network, no DOM) so it can be tested in node;
@@ -20,8 +24,6 @@ export type Draft = {
 export type SectionId = "trips" | "route" | "look" | "markers" | "share" | "team";
 export type StudioView = "flyby" | "reel";
 export type Editor = { id: string; handle: string; isAdmin: boolean };
-/** Where a photo is now: on a marker (its place in the marker's list) or in the Unplaced tray. */
-export type PhotoFrom = { marker: number; index: number } | { tray: number };
 
 export type StudioState = {
   trips: Trip[]; draft: Draft | null; dirty: boolean; busy: boolean; error: string;
@@ -34,7 +36,7 @@ export type StudioState = {
   patchMarker(i: number, p: Partial<TripMarker>): void; addMarker(m: TripMarker): void; removeMarker(i: number): void;
   applyImport(plot: AtlasPlot): void;
   addPhotos(photos: GeoPhoto[], openedAt: number, marker?: number): { placed: number } | null;
-  movePhoto(from: PhotoFrom, to: number, at?: number): boolean; removePhoto(from: PhotoFrom): void;
+  movePhoto(from: PhotoFrom, to: PhotoTo, at?: number): boolean; removePhoto(from: PhotoFrom): void;
   guarded(fn: () => void): void; confirmNav(): void; cancelNav(): void;
   selectTrip(t: Trip): void; newTrip(): void; loadDemo(): void;
   setView(v: StudioView): void; openSection(s: SectionId | null): void; selectMarker(i: number | null): void;
@@ -66,19 +68,6 @@ const draftOf = (t: Trip): Draft => ({
   distanceM: t.distanceM, gainM: t.gainM, autoplay: t.autoplay, published: t.published, fly: t.fly,
 });
 
-// A marker's photos and the Unplaced tray as stored: an empty list is no key at all, like the caption.
-const withPhotos = (m: TripMarker, photos: string[]): TripMarker => {
-  const next: TripMarker = { ...m, photos };
-  if (!photos.length) delete next.photos;
-  return next;
-};
-const trayOf = (d: Draft): string[] => d.fly.reel?.unplacedPhotos ?? [];
-const withTray = (d: Draft, tray: string[]): Draft => {
-  const reel: ReelConfig = { ...d.fly.reel, unplacedPhotos: tray };
-  if (!tray.length) delete reel.unplacedPhotos;
-  return { ...d, fly: { ...d.fly, reel } };
-};
-
 /** A marker's caption is one line in the reel: at most this many characters. */
 export const CAPTION_MAX = 80;
 /** A caption as it is stored: trimmed, cut to CAPTION_MAX, and undefined (no key) rather than "". */
@@ -99,6 +88,9 @@ export const useStudio = create<StudioState>()((set, get) => {
   // for what changed, so `route` keeps its identity unless an action replaces it.
   const edit = (fn: (d: Draft) => Draft) =>
     set((s) => (s.draft ? { draft: fn(s.draft), dirty: true } : {}));
+  // A photo edit (photo-edit.ts) may also have removed emptied automatic markers: the selection follows.
+  const applyPhotos = (r: PhotoEdit) =>
+    set((s) => ({ draft: r.draft, dirty: true, selectedMarker: photo.selectionAfter(s.selectedMarker, r.removed) }));
 
   return {
     trips: [], draft: null, dirty: false, busy: false, error: "",
@@ -150,48 +142,20 @@ export const useStudio = create<StudioState>()((set, get) => {
 
     // Photos finished uploading. `openedAt` is `opened` when they were dropped: if another trip (or none)
     // is open now they belong to the trip they were dropped on, so nothing is written and null comes back.
-    // With `marker` they go onto that marker; otherwise placePhotos decides by their positions.
-    // Whatever does not fit lands in the Unplaced tray. Uploaded files are never removed (they stay in storage).
     addPhotos: (photos, openedAt, marker) => {
       const s = get(), d = s.draft;
       if (!d || s.opened !== openedAt || !photos.length) return null;
-      let placed: { markers: TripMarker[]; unplaced: string[] };
-      const target = marker === undefined ? undefined : d.markers[marker];
-      if (target) {
-        const room = Math.max(0, MAX_PHOTOS_PER_MARKER - (target.photos?.length ?? 0)), urls = photos.map((p) => p.url);
-        placed = { markers: d.markers.map((m) => (m === target ? withPhotos(m, [...(m.photos ?? []), ...urls.slice(0, room)]) : m)), unplaced: urls.slice(room) };
-      } else {
-        const tr = placementTrack(d.route);
-        placed = tr ? placePhotos(tr, d.markers, photos) : { markers: d.markers, unplaced: photos.map((p) => p.url) };
-      }
-      edit((d) => (placed.unplaced.length ? withTray({ ...d, markers: placed.markers }, [...trayOf(d), ...placed.unplaced]) : { ...d, markers: placed.markers }));
-      return { placed: photos.length - placed.unplaced.length };
+      const r = photo.addPhotos(d, photos, marker);
+      applyPhotos(r);
+      return { placed: r.placed };
     },
-    // Onto marker `to` at position `at` (default: last): a reorder when it is already on that marker.
-    // A full marker refuses a photo from elsewhere (false), so nothing is lost.
+    // False when it cannot move (a full marker, or no such photo), so the caller can say so.
     movePhoto: (from, to, at) => {
-      const d = get().draft, target = d?.markers[to];
-      if (!d || !target) return false;
-      const fromTray = "tray" in from;
-      const url = fromTray ? trayOf(d)[from.tray] : d.markers[from.marker]?.photos?.[from.index];
-      if (url === undefined) return false;
-      if ((fromTray || from.marker !== to) && (target.photos?.length ?? 0) >= MAX_PHOTOS_PER_MARKER) return false;
-      edit((d) => {
-        const markers = d.markers.map((m, i) => {
-          const leaves = !fromTray && i === from.marker;
-          if (i !== to && !leaves) return m;
-          const photos = (m.photos ?? []).filter((_, j) => !leaves || j !== from.index);
-          if (i === to) photos.splice(Math.min(at ?? photos.length, photos.length), 0, url);
-          return withPhotos(m, photos);
-        });
-        return fromTray ? withTray({ ...d, markers }, trayOf(d).filter((_, j) => j !== from.tray)) : { ...d, markers };
-      });
-      return true;
+      const d = get().draft, r = d && photo.movePhoto(d, from, to, at);
+      if (r) applyPhotos(r);
+      return !!r;
     },
-    // Drops the reference only: the file stays in storage (never overwrite or delete a stored file).
-    removePhoto: (from) => edit((d) => ("tray" in from
-      ? withTray(d, trayOf(d).filter((_, j) => j !== from.tray))
-      : { ...d, markers: d.markers.map((m, i) => (i === from.marker ? withPhotos(m, (m.photos ?? []).filter((_, j) => j !== from.index)) : m)) })),
+    removePhoto: (from) => { const d = get().draft, r = d && photo.removePhoto(d, from); if (r) applyPhotos(r); },
 
     guarded: (fn) => { if (get().dirty) set({ pendingNav: fn }); else fn(); },
     confirmNav: () => { const go = get().pendingNav; set({ pendingNav: null }); go?.(); },

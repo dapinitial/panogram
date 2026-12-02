@@ -17,12 +17,24 @@ async function encodeAt(bitmap: ImageBitmap, width: number, name: string, qualit
     resizeHeight: height,
     resizeQuality: "high",
   });
-  const canvas = new OffscreenCanvas(width, height);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("no 2d context");
-  ctx.drawImage(scaled, 0, 0);
+  let blob: Blob | null;
+  if (typeof OffscreenCanvas !== "undefined") {
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no 2d context");
+    ctx.drawImage(scaled, 0, 0);
+    blob = await canvas.convertToBlob({ type: "image/jpeg", quality });
+  } else {
+    // Older browsers (Safari before 16.4) have no OffscreenCanvas: a page canvas encodes the same JPEG.
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no 2d context");
+    ctx.drawImage(scaled, 0, 0);
+    blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
+  }
   scaled.close();
-  const blob = await canvas.convertToBlob({ type: "image/jpeg", quality });
+  if (!blob) throw new Error("could not encode");
   return new File([blob], name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
 }
 
@@ -52,21 +64,26 @@ export async function downscaleForViewer(file: File): Promise<{ file: File; resi
   }
 }
 
+/** What downscaleTo gives back: the new file, or why there is none. */
+export type Downscaled = { file: File } | { error: "unreadable" | "unsupported" };
+
 /**
- * Always a fresh JPEG at most `maxEdgePx` on its long edge (never upscaled), or null when this
- * browser cannot decode the file (not an image, or a format like HEIC in Chrome). Unlike
+ * Always a fresh JPEG at most `maxEdgePx` on its long edge (never upscaled). Unlike
  * downscaleForViewer it re-encodes even a small image, so the copy never carries the
- * original's EXIF (GPS included): read capture-geo from the original first.
+ * original's EXIF (GPS included): read capture-geo from the original first. The pixels are
+ * turned upright from the EXIF orientation before it is dropped.
+ * "unreadable": this browser cannot decode the file. "unsupported": it cannot resize at all.
  */
-export async function downscaleTo(file: File, maxEdgePx: number, quality: number): Promise<File | null> {
+export async function downscaleTo(file: File, maxEdgePx: number, quality: number): Promise<Downscaled> {
+  if (typeof createImageBitmap !== "function") return { error: "unsupported" };
   let bitmap: ImageBitmap;
-  try { bitmap = await createImageBitmap(file); } catch { return null; }
+  try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { return { error: "unreadable" }; }
   try {
     const scale = Math.min(1, maxEdgePx / Math.max(bitmap.width, bitmap.height));
     // Floor, not round: encodeAt derives the height from the width, and a rounded-up width could make a portrait 1601 tall.
-    return await encodeAt(bitmap, Math.max(1, Math.floor(bitmap.width * scale)), file.name, quality);
+    return { file: await encodeAt(bitmap, Math.max(1, Math.floor(bitmap.width * scale)), file.name, quality) };
   } catch {
-    return null;
+    return { error: "unsupported" };
   } finally {
     bitmap.close();
   }

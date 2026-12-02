@@ -6,6 +6,7 @@ import {
   loadTrips, createTrip, updateTrip, deleteTrip, loadTripEditors, grantTripEditor,
   inviteTripEditor, loadTripInvites, revokeTripInvite,
 } from "@/lib/db";
+import { unsavablePhotos } from "./photo-edit";
 import { hasRoute, useStudio } from "./useStudio";
 
 // Every network call the Studio makes, lifted unchanged from the old TripStudio.tsx.
@@ -30,6 +31,10 @@ async function save(): Promise<void> {
   if (!draft) return;
   if (!draft.title.trim()) { st().setError("Give the trip a title."); return; }
   if (!hasRoute(draft)) { st().setError("Upload a route (GPX or GeoJSON) first."); return; }
+  // The one door every photo URL passes on its way to the database (this is the only caller of
+  // createTrip and updateTrip): only uploaded https photos go through. A local preview (the dev
+  // page's blob: URLs) is fine in the open draft but must never reach a stored trip.
+  if (unsavablePhotos(draft).length) { st().setError("This trip has photos that were never uploaded, so it cannot be saved. Remove them first."); return; }
   useStudio.setState({ busy: true, error: "" });
   const input = {
     title: draft.title, region: draft.region, route: draft.route, markers: draft.markers,

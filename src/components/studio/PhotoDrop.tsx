@@ -50,12 +50,14 @@ export default function PhotoDrop({ marker }: { marker?: number }) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [note, setNote] = useState("");
   const [over, setOver] = useState(false);
+  const [again, setAgain] = useState(false); // a second drop came while one was running
 
   // Photos are stored under the trip's id, which it gets on its first save.
   if (!tripId) return <p className="st-hint">Save the trip once, then add photos.</p>;
 
   async function add(list: FileList | null) {
-    if (!list?.length || progress || !tripId) return;
+    if (!list?.length || !tripId) return;
+    if (progress) { setAgain(true); return; } // one drop at a time; say so rather than drop it silently
     const all = [...list], files = all.slice(0, MAX_DROP);
     const left = all.length - files.length;
     setNote(left > 0 ? `Only ${MAX_DROP} photos are added at a time: add the ${left === 1 ? "last one" : `other ${left}`} in another go.` : "");
@@ -64,7 +66,7 @@ export default function PhotoDrop({ marker }: { marker?: number }) {
     let done = 0;
     setProgress({ done, total: files.length });
     const { photos, errors } = await uploadAll(files, tripId, upload, () => setProgress({ done: ++done, total: files.length }));
-    setProgress(null);
+    setProgress(null); setAgain(false);
     const st = useStudio.getState();
     const res = st.addPhotos(photos, openedAt, marker);
     if (st.opened !== openedAt) return; // the editor is on another trip now; this drop is not its news
@@ -84,8 +86,9 @@ export default function PhotoDrop({ marker }: { marker?: number }) {
       </button>
       <span className="st-hint" aria-live="polite">
         {busy ? `Adding ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
-          : marker === undefined ? "Or drop them here. Photos with a GPS position land on the route." : "Or drop them here."}
+          : marker === undefined ? `Or drop up to ${MAX_DROP} here. Photos with a GPS position land on the route.` : `Or drop up to ${MAX_DROP} here.`}
       </span>
+      {busy && again && <p className="st-warn" role="status">Still adding the last photos…</p>}
       {note && <p className="st-warn">{note}</p>}
       <input ref={input} type="file" hidden multiple accept="image/jpeg,image/png,image/webp"
         onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
