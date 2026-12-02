@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Trip } from "@/lib/db";
+import { rampRoute } from "@/lib/reel/fixtures";
+import { needsStory, reelOf, useStudio } from "./useStudio";
+
+const s = () => useStudio.getState();
+const mk = (label: string) => ({ lat: 1, lng: 2, label, poiType: "camp" as const });
+const plot = (markers = [{ lat: 9, lng: 9, label: "File", poiType: "water" as const }]) =>
+  ({ title: "T", route: rampRoute(), markers, distanceM: 10, gainM: 5 });
+
+describe("useStudio", () => {
+  beforeEach(() => useStudio.setState(useStudio.getInitialState()));
+
+  it("marks the draft dirty on any edit", () => { s().newTrip(); expect(s().dirty).toBe(false); s().patch({ title: "Baker" }); expect(s().dirty).toBe(true); });
+  it("parks navigation while there are unsaved changes", () => { s().newTrip(); s().patch({ title: "x" }); let ran = 0; s().guarded(() => ran++); expect(ran).toBe(0); expect(s().pendingNav).not.toBeNull(); s().confirmNav(); expect(ran).toBe(1); expect(s().pendingNav).toBeNull(); });
+  it("navigates at once when clean", () => { s().newTrip(); let ran = 0; s().guarded(() => ran++); expect(ran).toBe(1); });
+  it("drops parked navigation on cancel", () => { s().newTrip(); s().patch({ title: "x" }); let ran = 0; s().guarded(() => ran++); s().cancelNav(); expect(ran).toBe(0); expect(s().pendingNav).toBeNull(); });
+  it("keeps hand-placed markers when a route is replaced", () => {
+    s().newTrip(); s().addMarker(mk("Mine")); s().applyImport(plot());
+    expect(s().draft!.markers.map((m) => m.label)).toEqual(["Mine"]); expect(s().draft!.summitM).toBe(5000);
+  });
+  it("takes the file's markers when there were none, and its title only if empty", () => {
+    s().newTrip(); s().applyImport(plot());
+    expect(s().draft!.markers.map((m) => m.label)).toEqual(["File"]); expect(s().draft!.title).toBe("T"); expect(s().dirty).toBe(true);
+    s().patch({ title: "Mine" }); s().applyImport({ ...plot(), title: "Other" }); expect(s().draft!.title).toBe("Mine");
+  });
+  it("keeps the route array identity when an edit does not touch the route", () => {
+    s().newTrip(); s().applyImport(plot()); const r = s().draft!.route;
+    s().patch({ title: "a" }); s().patchFly({ pitch: 50 }); s().patchReel({ weather: "rain" });
+    s().addMarker(mk("A")); s().patchMarker(0, { label: "B" }); s().removeMarker(0); s().selectMarker(null);
+    expect(s().draft!.route).toBe(r);
+  });
+  it("merges reel settings without losing fly-by ones", () => { s().newTrip(); s().patchFly({ pitch: 60 }); s().patchReel({ weather: "snow" }); s().patchReel({ story: "day" }); expect(s().draft!.fly).toEqual({ pitch: 60, reel: { weather: "snow", story: "day" } }); });
+  it("removes a reel key patched to undefined", () => { s().newTrip(); s().patchReel({ story: "day" }); s().patchReel({ story: undefined }); expect("story" in reelOf(s().draft)).toBe(false); expect(s().draft!.fly).toEqual({ reel: {} }); });
+  it("asks for a story until one is chosen or the day is known", () => { s().newTrip(); expect(needsStory(s().draft)).toBe(true); s().patchReel({ story: "day" }); expect(needsStory(s().draft)).toBe(false); s().patchReel({ story: undefined, date: "2026-07-14", startClock: "01:00", summitClock: "07:05" }); expect(needsStory(s().draft)).toBe(false); });
+  it("needs no story when there is no draft", () => { expect(needsStory(null)).toBe(false); expect(reelOf(null)).toEqual({}); });
+  it("opens the markers section when a marker is selected", () => { s().newTrip(); s().addMarker(mk("A")); s().selectMarker(0); expect(s().section).toBe("markers"); expect(s().selectedMarker).toBe(0); });
+  it("clears the selection when its marker is removed", () => { s().newTrip(); s().addMarker(mk("A")); s().selectMarker(0); s().removeMarker(0); expect(s().selectedMarker).toBeNull(); });
+  it("shifts the selection down when an earlier marker is removed", () => { s().newTrip(); s().addMarker(mk("A")); s().addMarker(mk("B")); s().selectMarker(1); s().removeMarker(0); expect(s().selectedMarker).toBe(0); s().addMarker(mk("C")); s().removeMarker(1); expect(s().selectedMarker).toBe(0); });
+  it("opens a trip saved by the old Studio", () => { const old = { id: "1", slug: "a", title: "A", region: "", route: rampRoute(), markers: [{ lat: 1, lng: 2, label: "L", poiType: "camp" }], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: true, fly: { intro: "space" }, createdAt: "" } as Trip; s().selectTrip(old); expect(reelOf(s().draft)).toEqual({}); expect(needsStory(s().draft)).toBe(true); expect(s().draft!.fly.intro).toBe("space"); });
+  it("selecting or starting a trip resets the ui but keeps the view", () => {
+    s().newTrip(); s().setView("reel"); s().patch({ title: "x" }); s().setError("boom"); s().setPlaying(true); s().selectMarker(0);
+    useStudio.setState({ addMode: true }); s().newTrip();
+    expect(s()).toMatchObject({ dirty: false, error: "", addMode: false, selectedMarker: null, playing: false, view: "reel" });
+  });
+  it("loads the demo route unsaved", () => { s().loadDemo(); expect(s().draft!.id).toBeUndefined(); expect(s().draft!.route[0].length).toBeGreaterThan(100); expect(s().dirty).toBe(true); });
+  it("markSaved adopts the saved trip, updates the list and clears dirty and busy", () => {
+    s().newTrip(); s().patch({ title: "x" }); useStudio.setState({ busy: true });
+    const old = { id: "1", slug: "x", title: "x", region: "", route: rampRoute(), markers: [], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: false, fly: {}, createdAt: "2026-01-01" } as Trip;
+    s().setTrips([{ ...old, id: "0", createdAt: "2025-01-01" }]); s().markSaved(old);
+    expect(s().draft).toMatchObject({ id: "1", slug: "x" }); expect(s().dirty).toBe(false); expect(s().busy).toBe(false);
+    expect(s().trips.map((t) => t.id)).toEqual(["1", "0"]);
+    s().markSaved({ ...old, title: "y" }); expect(s().trips.map((t) => t.title)).toEqual(["y", "x"]);
+    expect(s().trips).toHaveLength(2);
+  });
+});
