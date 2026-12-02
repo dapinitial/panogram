@@ -53,10 +53,11 @@ iframe; the safety marks (a caption's dashed amber, the card's tag) never go und
 At 9:16 and narrower both columns are the whole frame, so the tall reel is unchanged; wider, the
 camera pads its left side (`leftPad`, none under 2 px) so the head of the route sits in the open part of the frame.
 In every shape, tall included, the pins keep a safety label's "unverified" mark clear of the HUD, the
-brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`). While a caption shows, no
-label's words may cover it (`clear` in `pin-place.ts`). Words with no whole, uncovered place hide, but a dot whose
-point is in the shot stays (a critical one as its dashed amber ring); a dot hides only out of the shot or under the
-HUD, a logo, a Mapbox corner or a showing caption.
+brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`). Two more rules
+(`pin-place.ts`): while a caption shows, no label's words lie on its text (`clear`, the text's own line boxes), and
+whenever a label's words hide, for any reason, its dot stays (a critical one as its dashed amber ring) unless its point
+is out of the shot or on a showing caption's text. An ordinary label's words and dot may still lie in the HUD's
+empty parts, by the logo and the corners.
 
 ## Files
 

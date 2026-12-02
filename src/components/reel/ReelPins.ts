@@ -40,9 +40,10 @@ function pin(map: mapboxgl.Map, label: string, cls: string, lng: number, lat: nu
   return { marker, inner, text, name, mark, lngLat: [lng, lat], prefer: o.prefer, dotW, natural: 0, markW: 0, lineH: 0, side: o.prefer, maxW: Infinity, hidden: false, wordless: false };
 }
 
-// The frame's size and what an unverified mark (and any dot) must stay clear of (the logo, the HUD, ...), read once
+// The frame's size and what an unverified mark must stay clear of (the logo, the HUD, ...), read once
 // per painted frame and shared by the beat pins and the peak pins (both get the same frame object).
-// `clear` is the caption while it shows: no label's words may cover it, so its "unverified" mark is never under them.
+// `clear` is the caption's text while it shows: no label's words may cover it, so its "unverified" mark is never
+// under them, and a dot on it hides.
 type Geometry = { w: number; h: number; avoid: Rect[]; clear: Rect[] };
 const AVOID = [".reel-brand", ".reel-hud", ".mapboxgl-ctrl-bottom-left", ".mapboxgl-ctrl-bottom-right"];
 const geometry = new WeakMap<mapboxgl.Map, { frame: ReelFrame; geo: Geometry }>();
@@ -51,16 +52,21 @@ function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
   if (hit?.frame === frame) return hit.geo;
   const box = map.getContainer(), reel = box.parentElement;
   const origin = box.getBoundingClientRect();
-  const rect = (el: Element): Rect => {
-    const r = el.getBoundingClientRect();
-    return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
-  };
+  const avoid: Rect[] = [], clear: Rect[] = [];
+  const local = (r: DOMRect): Rect => ({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
   // The HUD and logo are in the overlay's columns; Mapbox's logo and attribution sit in the bottom
   // corners; on the embed page the "Panogram" wordmark is the reel's sibling, drawn over it.
   const els = [...AVOID.map((sel) => reel?.querySelector(sel)), reel?.parentElement?.querySelector(":scope > .embed-brand")];
-  const avoid = els.filter((el): el is Element => !!el).map(rect);
+  for (const el of els) if (el) avoid.push(local(el.getBoundingClientRect()));
+  // The showing caption's text, line by line (its own boxes, not the block's width): one Range read in this
+  // same batch of reads, only on frames where a caption shows.
   const cap = (frame.caption?.opacity ?? 0) > 0 ? reel?.querySelector(".reel-cap") : null;
-  const geo = { w: box.clientWidth, h: box.clientHeight, avoid, clear: cap ? [rect(cap)] : [] };
+  if (cap) {
+    const text = document.createRange();
+    text.selectNodeContents(cap);
+    for (const r of text.getClientRects()) clear.push(local(r));
+  }
+  const geo = { w: box.clientWidth, h: box.clientHeight, avoid, clear };
   geometry.set(map, { frame, geo });
   return geo;
 }
@@ -104,11 +110,11 @@ function fit(map: mapboxgl.Map, frame: ReelFrame, pins: Pin[]) {
   const placed = pins.map((p) => {
     const { x, y } = map.project(p.lngLat);
     return placePin({ x, y, frameW: geo.w, frameH: geo.h, textW: p.natural, markW: p.markW, lineH: p.lineH, dotW: p.dotW,
-      prefer: p.prefer, current: p.hidden || p.wordless ? undefined : p.side, avoid: geo.avoid, clear: geo.clear });
+      prefer: p.prefer, current: p.hidden || p.wordless ? undefined : p.side, avoid: p.mark ? geo.avoid : undefined, clear: geo.clear });
   });
   pins.forEach((p, k) => {
     const r = placed[k];
-    // Out of the shot, or its dot under the HUD, logo or a caption: nothing is drawn. Words with no whole,
+    // Out of the shot, or its dot on a showing caption's text: nothing is drawn. Words with no whole,
     // uncovered place (a mark with nowhere whole to go, a line on a showing caption) hide; the dot stays,
     // so a critical pin keeps its dashed ring on the terrain (protocol 9).
     const all = !r.visible && !r.dot, words = !r.visible && r.dot;

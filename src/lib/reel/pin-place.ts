@@ -2,7 +2,7 @@
 // the shot is not drawn, and a safety-critical label's "unverified" mark always lies wholly in
 // the frame and clear of the HUD and the logo. No label's words are drawn over a showing caption.
 // The name gives way (ellipsis), the mark never does. Words with no whole place hide, but a dot in
-// the shot stays (protocol 9: a critical pin keeps its dashed ring), unless something covers the dot.
+// the shot stays (protocol 9: a critical pin keeps its dashed ring), unless it is on a showing caption's text.
 // On the left of its dot the text reads mark, then name, so if anything is ever cut it is the name.
 
 export type PinSide = "left" | "right";
@@ -21,7 +21,7 @@ export type PinInput = {
   /** The text's natural width (name and mark), the mark's width (0 for none) and its line height. */
   textW: number; markW: number; lineH: number; dotW: number;
   prefer: PinSide; current?: PinSide;
-  /** Areas the mark must not sit under (the logo, the HUD), in frame px. A dot under one is hidden too. */
+  /** Areas the mark must not sit under (the logo, the HUD), in frame px. */
   avoid?: Rect[];
   /** Areas the label's words may not cover: a caption while it shows, so nothing is drawn over its mark. A dot under one is hidden too. */
   clear?: Rect[];
@@ -38,7 +38,7 @@ export function placePin(o: PinInput): PinPlace {
   const m = PIN_DOT_MARGIN;
   if (!(o.x >= m && o.x <= o.frameW - m && o.y >= m && o.y <= o.frameH - m)) return { visible: false, dot: false };
   const r = o.dotW / 2, dotBox = { left: o.x - r, right: o.x + r, top: o.y - r, bottom: o.y + r };
-  if ([...(o.avoid ?? []), ...(o.clear ?? [])].some((a) => hits(dotBox, a))) return { visible: false, dot: false };
+  if ((o.clear ?? []).some((a) => hits(dotBox, a))) return { visible: false, dot: false };
 
   const reach = o.dotW / 2 + PIN_GAP;
   const room: Record<PinSide, number> = {

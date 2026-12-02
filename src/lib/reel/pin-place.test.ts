@@ -125,8 +125,9 @@ describe("placePin in a wide frame", () => {
 });
 
 // Protocol 9: a pin whose point is in the shot keeps its dot (a critical one its dashed ring); only its
-// words hide when they have no whole, uncovered place. The dot hides only out of the shot or under
-// something drawn over it (the HUD, the logo, a showing caption ...).
+// words hide when they have no whole, uncovered place. The dot hides only out of the shot or on a showing
+// caption's text. Otherwise as before: an ordinary pin's words may lie in the HUD's empty parts, by the
+// logo and the corners (the player gives it no `avoid`); a critical pin's mark needs a whole, clear place.
 describe("placePin: words hide, the dot stays", () => {
   const caption: Rect = { left: 23, top: 290, right: 357, bottom: 312 };
   const hud: Rect = { left: 23, top: 57, right: 357, bottom: 230 };
@@ -139,11 +140,12 @@ describe("placePin: words hide, the dot stays", () => {
         expect(placePin(base(o))).toEqual({ visible: false, dot: true });
         expect(placePin(base({ ...o, clear: [] })).visible).toBe(true);
       });
-      it("hides the dot too when the dot itself is under the caption", () => {
-        expect(placePin(base({ x: 150, y: 300, markW: k.markW, clear: [caption], avoid: [hud] }))).toEqual({ visible: false, dot: false });
+      it("hides the dot too when the dot itself is on the caption's text", () => {
+        expect(placePin(base({ x: 150, y: 300, markW: k.markW, clear: [caption] }))).toEqual({ visible: false, dot: false });
       });
-      it("hides the dot too when the dot itself is under the HUD", () => {
-        expect(placePin(base({ x: 150, y: 150, markW: k.markW, avoid: [hud] }))).toEqual({ visible: false, dot: false });
+      it("shows a dot beside a short caption: inside the caption block's width, outside its text", () => {
+        const short: Rect = { left: 23, top: 290, right: 120, bottom: 312 }; // "High point": the text's own box
+        expect(placePin(base({ x: 250, y: 300, textW: 80, markW: k.markW, clear: [short] })).visible).toBe(true);
       });
       it("hides everything when its point is out of the shot", () => {
         for (const p of [{ x: -20 }, { x: W + 5 }, { y: -5 }, { y: H + 40 }]) expect(placePin(base({ ...p, markW: k.markW }))).toEqual({ visible: false, dot: false });
@@ -156,6 +158,17 @@ describe("placePin: words hide, the dot stays", () => {
   }
   it("keeps a critical pin's dot, words hidden, when the mark has no whole place", () => {
     expect(placePin(base({ x: 100, frameW: 200, textW: 160, markW: 120 }))).toEqual({ visible: false, dot: true });
+  });
+  it("keeps a critical pin's dot, words hidden, when its point is inside the HUD's box (the ring is drawn above the HUD)", () => {
+    expect(placePin(base({ x: 150, y: 150, textW: 230, markW: MARK, avoid: [hud] }))).toEqual({ visible: false, dot: true });
+  });
+  it("shows an ordinary pin whose point and words lie inside the HUD's box, words and dot, as before", () => {
+    expect(on({ x: 60, y: 150, textW: 120 })).toMatchObject({ side: "right" });
+    expect(on({ x: 60, y: 150, textW: 120, avoid: [hud] })).toMatchObject({ side: "right" }); // even if it were given the HUD
+  });
+  it("shows an ordinary pin by the logo, words and dot, as before", () => {
+    const logo: Rect = { left: 290, top: 20, right: 362, bottom: 60 };
+    expect(on({ x: 300, y: 40, textW: 40, avoid: [logo] }).visible).toBe(true); // its dot and words on the logo's box
   });
   it("keeps a critical pin's dot, words hidden, when its mark would sit on the HUD on either side", () => {
     // Dot just under the HUD: the line box overlaps the HUD's bottom edge, the dot's own place does not.
