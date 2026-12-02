@@ -115,7 +115,7 @@ editing.
 - `src/lib/` (trips) — `trip-poi.ts` (trip marker types, which are safety-critical), `trip-media.ts`
   (the only storage calls for trips), `pin-label.ts` (map pin words, "unverified" mark), `brand.ts`
   (the deployment's brand, from `NEXT_PUBLIC_BRAND_*`, build-time)
-- `src/app/lab/` — dev-only pages (`/lab/studio`, `/lab/reel`, `/lab/climb` spike); 404 in production
+- `src/app/lab/` — dev-only pages (`/lab/studio`, `/lab/reel`); 404 in production
 - `docs/decisions/` — one short file per design decision (what, why, what was rejected)
 - `src/proxy.ts` — session refresh (Next 16 "proxy", formerly middleware)
 - `supabase/migrations/` — schema + RLS (source of truth for the DB)

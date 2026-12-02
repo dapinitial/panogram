@@ -4,8 +4,7 @@ import { FEATURED, featuredPlot } from "@/lib/featured";
 import type { TripMarker } from "@/lib/db";
 import type { ReelConfig } from "@/lib/reel/types";
 
-// Dev-only harness for the reel player, on the same Pico de Orizaba route as the spike at
-// /lab/climb so the two can be compared like for like. It 404s in production.
+// Dev-only harness for the reel player, on the Pico de Orizaba demo route. It 404s in production.
 // ?export=1 → the bare export frame (window.__reel.frame(t)); ?wx=snow|rain → weather;
 // ?markers=1 → three test markers: a safety-critical rappel note, a camp note, two photos;
 // ?wide=1 → the reel filling the whole window as the embed shows it (/embed/<slug>?view=reel);

@@ -1355,55 +1355,6 @@ a.who:hover .handle { color: var(--ink); }
 .embed-missing { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: #9595b0; font-family: var(--font-body), system-ui; font-size: 14px; }
 .embed-missing-glyph { display: block; font-size: 42px; opacity: 0.55; margin-bottom: 10px; }
 
-/* ── SPIKE (throwaway) — night-climb reel at /lab/climb, dev-only. Delete with the spike. ── */
-.climb-stage { position: fixed; inset: 0; z-index: 60; background: #05060a; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 10px; padding: 10px; }
-.climb-frame { position: relative; height: 100%; aspect-ratio: 9 / 16; max-width: 100%; overflow: hidden; border-radius: 14px; background: #02030a; container-type: size; }
-/* two classes: must out-rank mapbox-gl.css's `.mapboxgl-map { position: relative }` or the canvas collapses to 300px */
-.climb-frame .climb-map { position: absolute; inset: 0; }
-.climb-note { color: #9595b0; font: 13px var(--font-m); align-self: center; }
-.climb-frame .climb-note { position: absolute; inset: auto 0 12px; text-align: center; }
-.climb-hud, .climb-hero { position: absolute; left: 6cqw; right: 6cqw; color: #fff; pointer-events: none; text-shadow: 0 1px 14px rgba(2, 4, 16, 0.6); }
-.climb-hud { top: 8.5cqh; font-family: var(--font-m); }
-.climb-hero { top: 6.5cqh; }
-.climb-kicker { font: 500 2.6cqw var(--font-m); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.86; }
-.climb-clock { margin-left: 1.6cqw; color: var(--climb-accent); font-variant-numeric: tabular-nums; }
-.climb-hero h1 { font: 700 10.5cqw/0.98 var(--font-d); letter-spacing: -0.02em; margin: 1.6cqw 0 3.4cqw; text-wrap: balance; }
-.climb-hero dl { display: grid; gap: 1.6cqw; margin: 0; font-family: var(--font-m); }
-.climb-hero dt { font-size: 2.4cqw; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
-.climb-hero dd { margin: 0; font-size: 5.4cqw; font-weight: 700; font-variant-numeric: tabular-nums; }
-.climb-hero dd small { font-size: 0.42em; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; }
-.climb-ele { font-size: 12cqw; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; margin: 1.2cqw 0 1.6cqw; }
-.climb-ele small { font-size: 0.4em; font-weight: 500; margin-left: 0.4em; opacity: 0.82; }
-.climb-sub { font-size: 2.6cqw; letter-spacing: 0.08em; text-transform: uppercase; }
-.climb-sub b { color: var(--climb-accent); font-weight: 600; font-variant-numeric: tabular-nums; }
-.climb-row { display: flex; align-items: flex-end; gap: 5cqw; margin-top: 3.4cqw; }
-.climb-profile { display: block; width: 60cqw; height: 9cqw; overflow: visible; flex: none; }
-.climb-slope { display: grid; gap: 0.4cqw; font-size: 2.3cqw; letter-spacing: 0.12em; text-transform: uppercase; }
-.climb-slope span { opacity: 0.8; }
-.climb-slope b { font-size: 5.6cqw; font-weight: 700; line-height: 1; color: var(--climb-accent); font-variant-numeric: tabular-nums; }
-.climb-profile path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
-.climb-profile-base { stroke: rgba(255, 255, 255, 0.45); stroke-width: 1; }
-.climb-profile-done { stroke: var(--climb-accent); stroke-width: 2; }
-.climb-profile-dot { fill: var(--climb-accent); }
-.climb-cap { margin-top: 3.2cqw; font-size: 2.7cqw; letter-spacing: 0.1em; text-transform: uppercase; color: var(--climb-accent); will-change: opacity, transform; }
-.climb-card { position: absolute; right: 5cqw; bottom: 8cqh; width: 40cqw; aspect-ratio: 3 / 2; padding: 1.3cqw; background: #f6f3ea; box-shadow: 0 2.4cqw 6cqw rgba(0, 0, 0, 0.5); transform-origin: 70% 60%; pointer-events: none; will-change: opacity, transform; }
-.climb-card span { display: grid; place-items: center; width: 100%; height: 100%; background: repeating-linear-gradient(135deg, #cfd6e4 0 2cqw, #c2cadb 2cqw 4cqw); color: #3a4258; font: 600 2.3cqw var(--font-m); letter-spacing: 0.12em; text-transform: uppercase; }
-.climb-pin { display: flex; align-items: center; gap: 6px; color: #fff; font: 600 11px var(--font-m); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 8px rgba(2, 4, 16, 0.85); pointer-events: none; transition: opacity 0.15s linear; }
-.climb-pin i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(5, 6, 10, 0.35); flex: none; }
-.climb-pin--peak { flex-direction: row-reverse; }
-.climb-stage--export { padding: 0; gap: 0; grid-template-rows: 1fr; }
-.climb-stage--export .climb-frame { border-radius: 0; width: 100%; height: 100%; aspect-ratio: auto; }
-.climb-stage--export .climb-controls { display: none; }
-.climb-cover { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: calc(3 * var(--u)); background: #05060a; color: #9595b0; font: 500 calc(2.6 * var(--u)) var(--font-m); letter-spacing: 0.14em; text-transform: uppercase; transition: opacity 0.9s ease; }
-.climb-cover.is-off { opacity: 0; pointer-events: none; }
-.climb-cover i { display: block; width: 34cqw; height: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; border-radius: 2px; }
-.climb-cover i span { display: block; width: 40%; height: 100%; background: var(--climb-accent); animation: climb-load 1.1s ease-in-out infinite; }
-@keyframes climb-load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .climb-cover i span { animation: none; width: 100%; opacity: 0.5; } }
-.climb-controls { display: flex; gap: 10px; align-items: center; width: min(720px, 100%); color: #9595b0; font: 12px var(--font-m); }
-.climb-controls input[type="range"] { flex: 1; accent-color: var(--climb-accent); }
-.climb-controls button, .climb-controls select { background: rgba(255, 255, 255, 0.06); color: #f4f4fb; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px; padding: 6px 12px; font: inherit; }
-
 /* ── Studio (src/components/studio/) — the trip's map full-bleed behind floating glass panels.
    Pinned dark in both site themes: it sits over a map. ── */
 .st { position: fixed; inset: 0; z-index: 55; background: #04050b; color: #f4f4fb; font-family: var(--font-b); color-scheme: dark;
