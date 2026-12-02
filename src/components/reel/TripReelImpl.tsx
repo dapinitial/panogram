@@ -83,7 +83,7 @@ export default function TripReelImpl(props: TripReelProps) {
     const paint = (t: number) => {
       const tl = timelineRef.current;
       if (!ready || !tl) return;
-      ctx.current.heightPx = frameEl.current?.clientHeight || 800;
+      const el = frameEl.current; ctx.current.heightPx = el?.clientHeight || 800; ctx.current.widthPx = el?.clientWidth || 450; // read each paint: a resize reframes
       const f = tl.frame(t);
       paintFrame(map, f, ctx.current);
       beatPins.current?.paint(f); peaks.paint(f); overlay.current?.paint(f);
@@ -135,7 +135,7 @@ export default function TripReelImpl(props: TripReelProps) {
       for (let i = 0; i <= PRELOAD_POSES && !dead; i++) {
         const tl = timelineRef.current;
         if (!tl) break;
-        try { map.jumpTo({ ...cameraFor(tl.frame((i / PRELOAD_POSES) * tl.totalS).camera, ctx.current.heightPx), preloadOnly: true }); }
+        try { map.jumpTo({ ...cameraFor(tl.frame((i / PRELOAD_POSES) * tl.totalS).camera, ctx.current.heightPx, ctx.current.widthPx), preloadOnly: true }); }
         catch (e) { console.warn("[reel] preload", e); }
         await new Promise((r) => setTimeout(r, 200));
       }

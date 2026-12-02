@@ -4,8 +4,8 @@ A reel is a short vertical film of a trip: the map flies in to a title, drops to
 follows the route up to its high point with the trip's markers, captions and photos along the way,
 and holds on the top. This folder is the pure half of it: plain functions with no map, no DOM and
 no React, tested by the `*.test.ts` files beside them (`npm test`): every file has its own test
-except `types.ts` (types and defaults), `fixtures.ts` (test data) and `camera.ts` (checked through
-`timeline.test.ts`). The drawing half lives in
+except `types.ts` (types and defaults) and `fixtures.ts` (test data); `camera.ts`'s poses are
+checked through `timeline.test.ts`, its wide-frame padding in `camera.test.ts`. The drawing half lives in
 `src/components/reel/`; the Studio's controls for it in `src/components/studio/`.
 
 ## How data flows
@@ -42,6 +42,15 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
    sky, route, lamps), `ReelPins.ts` (labels on the terrain, placed by `pin-place.ts`) and
    `ReelOverlay.tsx` (title, HUD, caption, photo card, brand logo).
 
+## Any frame shape
+
+The same reel plays tall (9:16, the Studio and `/embed/<slug>/reel`) and wide (the embed with
+"Reel style" on, `/lab/reel?wide=1`). The map always fills the frame; the overlay sits in two
+columns as wide as a 9:16 frame of the frame's height (`.reel-col` in `globals.css`, the same sum as
+`columnWidth` in `camera.ts`): title, HUD and caption on the left, photo card and logo on the right.
+At 9:16 and narrower both columns are the whole frame, so the tall reel is unchanged; wider, the
+camera pads its left side (`leftPad`) so the head of the route sits in the open part of the frame.
+
 ## Files
 
 | File | What it does |
@@ -56,7 +65,7 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
 | `timeline.ts` | `buildTimeline` and `frame(t)`; the timings (`TIMING`) and the long-reel warning |
 | `sky.ts` | Sky colours as a function of time of day; each story's light |
 | `clock.ts` | The on-screen clock and the real day, only from times the editor typed |
-| `camera.ts` | Camera poses for the opening, title, climb and summit |
+| `camera.ts` | Camera poses for the opening, title, climb and summit; the overlay's column width and the camera's left padding in a wide frame |
 | `playhead.ts` | The reel's clock, outside React, read by subscription |
 | `pin-place.ts` | Which side of its dot a label goes, or whether it is hidden |
 | `photo-place.ts` | Where an uploaded photo goes: an existing marker, a new one, or Unplaced |

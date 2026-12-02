@@ -1,7 +1,7 @@
 // The reel's map: the hand-built Mapbox style from the night-climb spike, and paintFrame,
 // which draws one ReelFrame on it. No timing lives here: the frame says what to show.
 import type mapboxgl from "mapbox-gl";
-import { fitZoom } from "@/lib/reel/camera";
+import { fitZoom, leftPad } from "@/lib/reel/camera";
 import { RAMP_AT, skyAt, type RGB } from "@/lib/reel/sky";
 import type { Track } from "@/lib/reel/track";
 import type { ReelConfig, ReelFrame } from "@/lib/reel/types";
@@ -63,8 +63,8 @@ export function setRouteColor(map: mapboxgl.Map, color: string) {
 }
 
 /** What paintFrame remembers between frames, so the sky is only re-set when it changed. */
-export type PaintContext = { heightPx: number; headlamps: boolean; lastTod: number; lastLight: number };
-export const createPaintContext = (headlamps: boolean): PaintContext => ({ heightPx: 800, headlamps, lastTod: -1, lastLight: -1 });
+export type PaintContext = { heightPx: number; widthPx: number; headlamps: boolean; lastTod: number; lastLight: number };
+export const createPaintContext = (headlamps: boolean): PaintContext => ({ heightPx: 800, widthPx: 450, headlamps, lastTod: -1, lastLight: -1 });
 
 /** Sky, fog, imagery tint and relief for one time of day. `lightDeg` is the hillshade light direction. */
 function atmosphere(map: mapboxgl.Map, ctx: PaintContext, tod: number, lightDeg: number) {
@@ -94,11 +94,14 @@ export function zoomFor(cam: ReelFrame["camera"], heightPx: number): number {
   return lerp(cam.zoom ?? fitZ, fitZ, cam.fitShare ?? 1);
 }
 
-/** Camera options for a frame, shared by painting and by the tile preload. */
-export function cameraFor(cam: ReelFrame["camera"], heightPx: number) {
+/**
+ * Camera options for a frame, shared by painting and by the tile preload. In a frame wider than
+ * 9:16 the left padding moves the head out from under the title and HUD (leftPad, camera.ts).
+ */
+export function cameraFor(cam: ReelFrame["camera"], heightPx: number, widthPx: number) {
   return {
     center: [cam.lng, cam.lat] as [number, number], bearing: cam.bearing, pitch: cam.pitch, zoom: zoomFor(cam, heightPx),
-    padding: { top: heightPx * cam.padTop, bottom: 0, left: 0, right: 0 },
+    padding: { top: heightPx * cam.padTop, bottom: 0, left: leftPad(widthPx, heightPx), right: 0 },
   };
 }
 
@@ -108,7 +111,7 @@ const METRES_PER_DEG = 111320;
 
 /** Draw one instant of the reel on the map. */
 export function paintFrame(map: mapboxgl.Map, frame: ReelFrame, ctx: PaintContext) {
-  map.jumpTo(cameraFor(frame.camera, ctx.heightPx));
+  map.jumpTo(cameraFor(frame.camera, ctx.heightPx, ctx.widthPx));
   atmosphere(map, ctx, frame.tod, frame.sunAzimuthDeg ?? skyAt(frame.tod).sunDir);
 
   // Everything past the drawn share of the route is trimmed off the bright line.

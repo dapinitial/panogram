@@ -15,6 +15,26 @@ export function fitZoom(fitM: number, lat: number, heightPx: number): number {
 }
 
 /**
+ * The width of the overlay's columns (globals.css, `.reel-col`): a 9:16 frame of the frame's
+ * height, never wider than the frame. At 9:16 and narrower it is the whole frame.
+ */
+export function columnWidth(widthPx: number, heightPx: number): number {
+  return Math.max(0, Math.min(widthPx, (heightPx * 9) / 16));
+}
+
+/**
+ * Left padding for the camera in a wide frame, in px. Mapbox puts the head at the centre of
+ * the padded view, (width + pad) / 2. The title, HUD and caption fill the left column, so the
+ * pad grows with the spare width (none at 9:16 and narrower) up to the column's width, which
+ * puts the head in the middle of the open part. Never so much that the head leaves the frame:
+ * at least half a column is left to its right.
+ */
+export function leftPad(widthPx: number, heightPx: number): number {
+  const col = columnWidth(widthPx, heightPx);
+  return Math.min(col, Math.max(0, widthPx - col));
+}
+
+/**
  * The title shot: high over the middle of the route, looking from the start towards the top.
  * It fits the track's reach from the start (its farthest point), not the start-to-end distance,
  * which is nothing on an out-and-back; at least a metre, so the zoom is always a number.

@@ -135,56 +135,61 @@ export default function ReelOverlay(props: {
   }), [units, prof, paintCard]);
 
   const climbM = track.topEleM - track.startEleM;
+  // Two columns, each a 9:16 frame of the frame's height (the whole frame at 9:16): the story on the
+  // left, the photo and the logo on the right. Each is its own size container, so cqw means the column.
   return (
     <>
-      <div className="reel-hero" ref={hero}>
-        {props.kicker && <div className="reel-kicker">{props.kicker}</div>}
-        <h1>{props.title}</h1>
-        <dl>
-          <div><dt>{props.topWord}</dt><dd>{ele(track.topEleM, units)}</dd></div>
-          <div><dt>Climb</dt><dd>+{ele(climbM, units)}</dd></div>
-          <div><dt>Distance</dt><dd>{dist(track.totalM, units)}{props.oneWay && <> <small>one way</small></>}</dd></div>
-        </dl>
-      </div>
-
-      <div className="reel-hud" ref={hud} style={{ opacity: 0 }}>
-        <div className="reel-kicker">{props.region} <span className="reel-clock" ref={clock} hidden /></div>
-        <div className="reel-ele" ref={eleBig}><span ref={eleNum}>0</span><small>{units === "metric" ? "M" : "FT"}</small></div>
-        <div className="reel-sub">
-          {units === "both" && <span ref={eleM} />}Gained <b ref={gain} /> · Walked <b ref={walk} />
+      <div className="reel-col reel-col--left">
+        <div className="reel-hero" ref={hero}>
+          {props.kicker && <div className="reel-kicker">{props.kicker}</div>}
+          <h1>{props.title}</h1>
+          <dl>
+            <div><dt>{props.topWord}</dt><dd>{ele(track.topEleM, units)}</dd></div>
+            <div><dt>Climb</dt><dd>+{ele(climbM, units)}</dd></div>
+            <div><dt>Distance</dt><dd>{dist(track.totalM, units)}{props.oneWay && <> <small>one way</small></>}</dd></div>
+          </dl>
         </div>
-        <div className="reel-row">
-          <svg className="reel-profile" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-            <path d={profD} className="reel-profile-base" />
-            <path d="M0 22" className="reel-profile-done" ref={done} />
-            <circle r="1.1" className="reel-profile-dot" ref={dot} />
-          </svg>
-          <div className="reel-slope"><span>Slope</span><b ref={slope}>≈0°</b></div>
+
+        <div className="reel-hud" ref={hud} style={{ opacity: 0 }}>
+          <div className="reel-kicker">{props.region} <span className="reel-clock" ref={clock} hidden /></div>
+          <div className="reel-ele" ref={eleBig}><span ref={eleNum}>0</span><small>{units === "metric" ? "M" : "FT"}</small></div>
+          <div className="reel-sub">
+            {units === "both" && <span ref={eleM} />}Gained <b ref={gain} /> · Walked <b ref={walk} />
+          </div>
+          <div className="reel-row">
+            <svg className="reel-profile" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+              <path d={profD} className="reel-profile-base" />
+              <path d="M0 22" className="reel-profile-done" ref={done} />
+              <circle r="1.1" className="reel-profile-dot" ref={dot} />
+            </svg>
+            <div className="reel-slope"><span>Slope</span><b ref={slope}>≈0°</b></div>
+          </div>
+          <div className="reel-cap" ref={cap} style={{ opacity: 0 }} />
         </div>
-        <div className="reel-cap" ref={cap} style={{ opacity: 0 }} />
       </div>
 
-      <div className="reel-card" ref={card} style={{ opacity: 0 }}
-        onPointerDown={(e) => {
-          if (!steppableRef.current || (e.target as Element).closest("button")) return;
-          swipeX.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); // the swipe may end off the card
-        }}
-        onPointerUp={(e) => { const x = swipeX.current; swipeX.current = null; if (x !== null && Math.abs(e.clientX - x) > 24) step(e.clientX < x ? 1 : -1); }}
-        onPointerCancel={() => { swipeX.current = null; }}
-        onClick={(e) => { if (steppableRef.current) e.stopPropagation(); }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- marker photos are arbitrary storage URLs, painted per frame */}
-        <img ref={cardImg} alt="" hidden draggable={false} />
-        <span ref={cardTxt}>Your photo here</span>
-        <b className="reel-card-mark">unverified</b>
-        <div className="reel-dots" ref={dots} aria-hidden="true" />
-        <button type="button" className="reel-card-step is-prev" ref={prev} hidden aria-label="Previous photo" onKeyDown={keep} onClick={(e) => { keep(e); step(-1); }}>‹</button>
-        <button type="button" className="reel-card-step is-next" ref={next} hidden aria-label="Next photo" onKeyDown={keep} onClick={(e) => { keep(e); step(1); }}>›</button>
+      <div className="reel-col reel-col--right">
+        <div className="reel-card" ref={card} style={{ opacity: 0 }}
+          onPointerDown={(e) => {
+            if (!steppableRef.current || (e.target as Element).closest("button")) return;
+            swipeX.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); // the swipe may end off the card
+          }}
+          onPointerUp={(e) => { const x = swipeX.current; swipeX.current = null; if (x !== null && Math.abs(e.clientX - x) > 24) step(e.clientX < x ? 1 : -1); }}
+          onPointerCancel={() => { swipeX.current = null; }}
+          onClick={(e) => { if (steppableRef.current) e.stopPropagation(); }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- marker photos are arbitrary storage URLs, painted per frame */}
+          <img ref={cardImg} alt="" hidden draggable={false} />
+          <span ref={cardTxt}>Your photo here</span>
+          <b className="reel-card-mark">unverified</b>
+          <div className="reel-dots" ref={dots} aria-hidden="true" />
+          <button type="button" className="reel-card-step is-prev" ref={prev} hidden aria-label="Previous photo" onKeyDown={keep} onClick={(e) => { keep(e); step(-1); }}>‹</button>
+          <button type="button" className="reel-card-step is-next" ref={next} hidden aria-label="Next photo" onKeyDown={keep} onClick={(e) => { keep(e); step(1); }}>›</button>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- the deployment's own logo, any URL */}
+        {props.logoUrl && <img className="reel-brand" src={props.logoUrl} alt="" />}
       </div>
 
-      {props.confetti && <ReelConfetti ref={confetti} />}
-
-      {/* eslint-disable-next-line @next/next/no-img-element -- the deployment's own logo, any URL */}
-      {props.logoUrl && <img className="reel-brand" src={props.logoUrl} alt="" />}
+      {props.confetti && <div className="reel-col reel-col--mid"><ReelConfetti ref={confetti} /></div>}
 
       <div className={"reel-cover" + (props.covered ? "" : " is-off")} aria-hidden={!props.covered}>
         <span>Lifting the mountain</span>

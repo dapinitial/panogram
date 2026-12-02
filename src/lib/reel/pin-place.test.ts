@@ -82,3 +82,43 @@ describe("placePin", () => {
     }
   });
 });
+
+// A wide frame (the embed at 1280 × 720): the HUD is in the left column, 405 px wide (a 9:16
+// frame of the height), and the logo at the top of the right column. The safety rail holds the same.
+describe("placePin in a wide frame", () => {
+  const WW = 1280, WH = 720, COL = 405;
+  const hud: Rect = { left: 0.06 * COL, top: 0.085 * WH, right: 0.94 * COL, bottom: 0.085 * WH + 190 };
+  const logo: Rect = { left: WW - 0.05 * COL - 0.19 * COL, top: 0.03 * WH, right: WW - 0.05 * COL, bottom: 0.03 * WH + 45 };
+  const wide = (o: Partial<PinInput>): PinInput => base({ frameW: WW, frameH: WH, textW: 230, markW: MARK, avoid: [hud, logo], ...o });
+
+  it("keeps a visible unverified mark whole, in the frame and clear of the HUD and the logo, everywhere", () => {
+    for (const prefer of ["right", "left"] as const) {
+      for (let y = 0; y <= WH; y += 6) {
+        let current: PinSide | undefined;
+        for (let x = -40; x <= WW + 40; x += 4) {
+          const r = placePin(wide({ x, y, prefer, current }));
+          if (!r.visible) { current = undefined; continue; }
+          expect(r.markLeft).toBeGreaterThanOrEqual(0);
+          expect(r.markRight).toBeLessThanOrEqual(WW);
+          expect(r.markRight - r.markLeft).toBe(MARK);
+          const mark = { left: r.markLeft, right: r.markRight, top: y - 7, bottom: y + 7 };
+          for (const a of [hud, logo]) expect(mark.left < a.right && a.left < mark.right && mark.top < a.bottom && a.top < mark.bottom).toBe(false);
+          current = r.side;
+        }
+      }
+    }
+  });
+
+  it("moves a label beside the HUD into the open part of the frame", () => {
+    expect(on(wide({ x: COL + 20, y: 150, prefer: "left" })).side).toBe("right");
+  });
+
+  it("shows a label in the open part whole, where a tall frame would have cut it", () => {
+    const r = on(wide({ x: 700, y: 400, textW: 420 }));
+    expect(r.maxW).toBeGreaterThanOrEqual(420);
+  });
+
+  it("hides a label whose mark would sit on the HUD on either side", () => {
+    expect(placePin(wide({ x: COL / 2, y: 150 })).visible).toBe(false);
+  });
+});

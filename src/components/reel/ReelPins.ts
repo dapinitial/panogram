@@ -40,9 +40,10 @@ function pin(map: mapboxgl.Map, label: string, cls: string, lng: number, lat: nu
   return { marker, inner, text, name, mark, lngLat: [lng, lat], prefer: o.prefer, dotW, natural: 0, markW: 0, lineH: 0, side: o.prefer, maxW: Infinity, hidden: false };
 }
 
-// The frame's size and what an unverified mark must stay clear of (the logo, the HUD), read once
+// The frame's size and what an unverified mark must stay clear of (the logo, the HUD, ...), read once
 // per painted frame and shared by the beat pins and the peak pins (both get the same frame object).
 type Geometry = { w: number; h: number; avoid: Rect[] };
+const AVOID = [".reel-brand", ".reel-hud", ".mapboxgl-ctrl-bottom-left", ".mapboxgl-ctrl-bottom-right"];
 const geometry = new WeakMap<mapboxgl.Map, { frame: ReelFrame; geo: Geometry }>();
 function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
   const hit = geometry.get(map);
@@ -50,8 +51,10 @@ function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
   const box = map.getContainer(), reel = box.parentElement;
   const origin = box.getBoundingClientRect();
   const avoid: Rect[] = [];
-  for (const sel of [".reel-brand", ".reel-hud"]) {
-    const el = reel?.querySelector(sel);
+  // The HUD and logo are in the overlay's columns; Mapbox's logo and attribution sit in the bottom
+  // corners; on the embed page the "Panogram" wordmark is the reel's sibling, drawn over it.
+  const els = [...AVOID.map((sel) => reel?.querySelector(sel)), reel?.parentElement?.querySelector(":scope > .embed-brand")];
+  for (const el of els) {
     if (!el) continue;
     const r = el.getBoundingClientRect();
     avoid.push({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
