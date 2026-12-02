@@ -9,6 +9,11 @@ import type { ReelCamera, ReelConfig, ReelFrame, Timeline } from "./types";
 const track = buildTrack(rampRoute(), "to-high-point")!;
 const mk = (p: number, photos: string[], extra: Partial<TripMarker> = {}): TripMarker => { const q = pointAt(track, p * track.totalM); return { lat: q.lat, lng: q.lng, label: "M", poiType: "other", photos, ...extra }; };
 const build = (config: ReelConfig = {}, markers: TripMarker[] = []) => buildTimeline({ track, markers, config });
+// Sampled at 30 frames a second: how long a photo is fully shown, and the most a caption or a label ever shows.
+const frames = (tl: Timeline) => Array.from({ length: Math.floor(tl.totalS * 30) + 1 }, (_, i) => tl.frame(i / 30));
+const fullS = (tl: Timeline, url: string) => frames(tl).filter((f) => f.card && f.card.photos[f.card.index] === url && f.card.opacity >= 0.999).length / 30;
+const maxCaption = (tl: Timeline, text: string) => Math.max(0, ...frames(tl).map((f) => (f.caption?.text === text ? f.caption.opacity : 0)));
+const maxLabel = (tl: Timeline, beatId: string) => Math.max(0, ...frames(tl).map((f) => f.labels.find((l) => l.beatId === beatId)?.opacity ?? 0));
 
 describe("buildTimeline", () => {
   it("is 52 s with no summit moment", () => expect(build({ summitMoment: false }).totalS).toBe(52));
@@ -35,7 +40,8 @@ describe("buildTimeline", () => {
         const c = tl.frame(s).card;
         if (!c) continue;
         const url = c.photos[c.index];
-        seen.set(url, (seen.get(url) ?? 0) + 1);
+        // Counted only where the photo is fully shown: a card on screen at opacity 0 shows nothing.
+        if (c.opacity >= 0.999) seen.set(url, (seen.get(url) ?? 0) + 1);
         if (order.at(-1) !== c.photos.join()) order.push(c.photos.join());
       }
       for (const m of markers) for (const url of m.photos!) expect(seen.get(url) ?? 0, url).toBeGreaterThanOrEqual(10);
@@ -45,7 +51,26 @@ describe("buildTimeline", () => {
     watch([mk(0.5, ["h", "i"]), mk(0.5, ["j", "k", "l"])]);
     watch([mk(0.97, ["m", "n"]), mk(0.98, ["o"])]);
   });
-  it("accepts markers at the very start and the very top", () => { const tl = build({}, [mk(0, ["a", "b"]), mk(1, ["c", "d"], { poiType: "summit" })]); expect(Number.isFinite(tl.totalS)).toBe(true); expect(tl.frame(tl.totalS - 8).phase).toBe("summit"); expect(tl.frame(tl.totalS - 8).card?.photos).toEqual(["c", "d"]); });
+  it("accepts markers at the very start and the very top", () => {
+    const tl = build({}, [mk(0, ["a", "b"]), mk(1, ["c", "d"], { poiType: "summit" })]); expect(Number.isFinite(tl.totalS)).toBe(true); expect(tl.frame(tl.totalS - 8).phase).toBe("summit"); expect(tl.frame(tl.totalS - 8).card?.photos).toEqual(["c", "d"]);
+    // Not a Summit marker: its photos stay climb cards, and its label, caption and every photo are fully shown.
+    for (const summitMoment of [true, false]) {
+      const plain = build({ summitMoment }, [mk(0, ["a", "b"], { caption: "Trailhead" }), mk(1, ["c", "d"], { caption: "On top" })]);
+      expect(fullS(plain, "a"), `a, summit ${summitMoment}`).toBeGreaterThanOrEqual(1); expect(fullS(plain, "b")).toBeGreaterThanOrEqual(1);
+      expect(fullS(plain, "c"), `c, summit ${summitMoment}`).toBeGreaterThanOrEqual(1); expect(fullS(plain, "d")).toBeGreaterThanOrEqual(1);
+      expect(maxCaption(plain, "Trailhead")).toBe(1); expect(maxCaption(plain, "On top")).toBe(1);
+      expect(maxLabel(plain, "m0-label")).toBe(1); expect(maxLabel(plain, "m1-label")).toBe(1);
+    }
+  });
+  // I1: photo markers within a few metres of the top (an auto-placed summit photo) must show, not just stop the reel.
+  it("shows every photo and the caption of a plain marker at or just below the top, with the summit moment on or off", () => {
+    for (const summitMoment of [true, false]) for (const p of [0.99, 0.999, 1]) for (const photos of [["a"], ["a", "b"], ["a", "b", "c"]]) {
+      const tl = build({ summitMoment }, [mk(p, photos, { caption: "Top note" })]), at = `p ${p}, ${photos.length} photos, summit ${summitMoment}`;
+      for (const url of photos) expect(fullS(tl, url), `${url} at ${at}`).toBeGreaterThanOrEqual(1);
+      expect(maxCaption(tl, "Top note"), at).toBe(1);
+      expect(maxLabel(tl, "m0-label"), at).toBe(1);
+    }
+  });
   it("flags a long reel", () => expect(build({}, Array.from({ length: 4 }, (_, i) => mk(0.2 + i * 0.15, ["1", "2", "3", "4", "5", "6", "7", "8"]))).totalS).toBeGreaterThan(LONG_REEL_S));
 
   it("hands a climb card reaching the top over to the summit card without a cut, and never brings it back", () => {
@@ -67,17 +92,21 @@ describe("buildTimeline", () => {
       ["real day, photos near the top, summit photos", build({ date: "2026-07-14", startClock: "01:00", summitClock: "07:05", utcOffsetMin: -360 }, [mk(0.5, ["a", "b", "c"]), mk(0.5, ["d", "e"]), mk(0.94, ["x", "y"]), mk(1, ["s1", "s2", "s3"], { poiType: "summit" })])],
       ["alpine start with an opening", build({ story: "alpine-start", opening: "space" }, [mk(0.3, ["a", "b"]), mk(0.32, ["c"]), mk(0.98, ["z"])])],
       ["full span", buildTimeline({ track: full, markers: [mk(0.6, ["a", "b"])], config: { span: "full" } })],
+      // Plain markers at and just below the top: cards and captions that fade in by time, into the summit and the outro.
+      ["plain markers at the top, summit moment", build({ autoBeats: false }, [mk(0, ["s"], { caption: "Start" }), mk(0.999, ["a", "b"], { caption: "Near" }), mk(1, ["c"], { caption: "Top" })])],
+      ["plain markers at the top, no summit moment", build({ autoBeats: false, summitMoment: false }, [mk(0.99, ["a"], { caption: "Near" }), mk(1, ["b", "c"])])],
     ];
     // Largest honest change in 1/30 s, from the fastest legitimate motion (eased blends peak at 2× their mean rate):
     // progress — the descent retracts the whole line in 3 s (≤ 0.023); position — the descent's ~5 km move (≤ 0.002°);
     // bearing — the outro's ~100° turn over 6 s, the summit's 90° over 4 s (≤ 1.6°); pitch — the opening's 71° over 4 s (≤ 1.2°);
     // fit share — the descent's 0→1 over 3 s (≤ 0.023); zoom (800 px tall) — the opening's ~10 levels over 4 s (≤ 0.18);
     // tod — the descent's 0..1 over 3 s (≤ 0.023); sun azimuth — the descent's swing of ≤ 180° over 3 s (≤ 4°);
-    // card opacity — a 0.01-progress fade at the fastest pace, or a 0.4 s fade (≤ 0.1).
-    const tol = { progress: 0.03, pos: 0.005, bearing: 3, pitch: 2, share: 0.03, zoom: 0.25, tod: 0.03, az: 5, card: 0.12 };
+    // card opacity — a 0.01-progress fade at the fastest pace, or a 0.4 s fade (≤ 0.1);
+    // caption opacity (one caption on screen at a time here) — a 0.3 s fade in, a 0.012-progress fade out (≤ 0.12).
+    const tol = { progress: 0.03, pos: 0.005, bearing: 3, pitch: 2, share: 0.03, zoom: 0.25, tod: 0.03, az: 5, card: 0.12, caption: 0.15 };
     const zoomOf = (c: ReelCamera) => (c.fitM === undefined ? c.zoom! : (c.zoom ?? fitZoom(c.fitM, c.lat, 800)) * (1 - (c.fitShare ?? 1)) + fitZoom(c.fitM, c.lat, 800) * (c.fitShare ?? 1));
     const ang = (a: number, b: number) => Math.abs(((((b - a) % 360) + 540) % 360) - 180);
-    const jumps = (a: ReelFrame, b: ReelFrame) => ({
+    const jumps = (name: string, a: ReelFrame, b: ReelFrame) => ({
       progress: Math.abs(a.progress - b.progress) > tol.progress,
       pos: Math.abs(a.camera.lng - b.camera.lng) > tol.pos || Math.abs(a.camera.lat - b.camera.lat) > tol.pos,
       bearing: ang(a.camera.bearing, b.camera.bearing) > tol.bearing, pitch: Math.abs(a.camera.pitch - b.camera.pitch) > tol.pitch,
@@ -85,13 +114,14 @@ describe("buildTimeline", () => {
       tod: Math.abs(a.tod - b.tod) > tol.tod,
       az: (a.sunAzimuthDeg === null) !== (b.sunAzimuthDeg === null) || (a.sunAzimuthDeg !== null && ang(a.sunAzimuthDeg, b.sunAzimuthDeg!) > tol.az),
       card: Math.abs((a.card?.opacity ?? 0) - (b.card?.opacity ?? 0)) > tol.card,
+      caption: name.startsWith("plain") && Math.abs((a.caption?.opacity ?? 0) - (b.caption?.opacity ?? 0)) > tol.caption,
     });
     for (const [name, tl] of reels) {
       // Phase starts explicitly, then every instant at 1/30 s, which crosses every hold edge.
       const edges = tl.phases.map((ph) => ph.t).filter((t) => t > 0);
       const instants = [...edges.map((b) => [b - 1 / 60, b + 1 / 60]), ...Array.from({ length: Math.ceil(tl.totalS * 30) }, (_, i) => [i / 30, (i + 1) / 30])];
       for (const [a, b] of instants) {
-        const bad = Object.entries(jumps(tl.frame(a), tl.frame(b))).filter(([, v]) => v).map(([k]) => k);
+        const bad = Object.entries(jumps(name, tl.frame(a), tl.frame(b))).filter(([, v]) => v).map(([k]) => k);
         expect(bad, `${name} between ${a.toFixed(3)} and ${b.toFixed(3)}`).toEqual([]);
       }
     }

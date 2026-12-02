@@ -4,14 +4,19 @@ import { buildPacing, type Pacing } from "./pacing";
 
 const CARD_HOLD = 0.085, CARD_FADE = 0.01, PHOTO_LEAD = 0.04; // in progress, from the spike
 const MIN_PHOTO_S = 1; // no photo is on screen for less than this
-/** Fades measured in seconds: a card leaving at the end of the climb, and the summit moment's card. */
+/**
+ * Fades measured in seconds: every card's fade-in (progress stands still in a hold and stops at the
+ * top, so a fade by progress could leave a card at the top invisible), a card leaving at the end of
+ * the climb, and the summit moment's card.
+ */
 export const CARD_FADE_S = 0.4;
 
 /** A card placed in climb time: on screen over [fromS, toS), photos stepping every stepS from stepFromS. */
 export type PlacedCard = {
   photos: string[]; p: number; fromS: number; toS: number; stepFromS: number;
   unverified?: boolean; // a safety-critical marker's card (protocol 9)
-  fadeInP: number | null; fadeOutP: number | null; // progress where it fades in / out over CARD_FADE; null: a straight cut to or from a neighbour
+  fadesIn: boolean; // false: a straight cut from the card before it
+  fadeOutP: number | null; // progress where it fades out over CARD_FADE; null: a straight cut to the next card
   endsWithClimb: boolean; // its window reaches the top, so it fades out over the climb's last CARD_FADE_S instead
 };
 
@@ -28,13 +33,17 @@ export type PlacedCard = {
 export function scheduleCards(movingS: number, cards: { p: number; photos: string[]; unverified?: boolean }[], stepS: number): { pacing: Pacing; cards: PlacedCard[] } {
   const moving = buildPacing(movingS, []);
   let endP = -1; // where the card(s) now on screen end, in progress
-  const plan = cards.map((c) => {
+  const plan = cards.map((c, i) => {
     const n = c.photos.length;
     if (c.p <= endP) return { ...c, waits: true, holdP: endP, holdS: stepS * n };
     endP = Math.min(c.p + CARD_HOLD, 1);
     const holdP = Math.min(c.p + PHOTO_LEAD, 1);
-    const tailS = moving.timeOf(endP) - moving.timeOf(holdP);
-    return { ...c, waits: false, holdP, holdS: stepS * Math.max(0, tailS >= MIN_PHOTO_S ? n - 1 : n) };
+    // A card that leaves with the climb (no card waiting behind it) fades out over its last
+    // CARD_FADE_S: that time is not its last photo's, so the hold that photo may need covers it too.
+    const leaveS = endP >= 1 && (cards[i + 1]?.p ?? 2) > endP ? CARD_FADE_S : 0;
+    const tailS = moving.timeOf(endP) - moving.timeOf(holdP) - leaveS;
+    const holdLast = n > 0 && tailS < MIN_PHOTO_S;
+    return { ...c, waits: false, holdP, holdS: stepS * Math.max(0, holdLast ? n : n - 1) + (holdLast ? leaveS : 0) };
   });
   const pacing = buildPacing(movingS, plan.map((c) => ({ p: c.holdP, s: c.holdS })));
   const placed = plan.map((c, i): PlacedCard => {
@@ -43,7 +52,7 @@ export function scheduleCards(movingS: number, cards: { p: number; photos: strin
     const fadeOutP = nextWaits ? null : c.waits ? c.holdP + CARD_FADE : c.p + CARD_HOLD;
     const endsWithClimb = fadeOutP !== null && fadeOutP >= 1;
     const toS = nextWaits ? pacing.holds[i + 1].startS : endsWithClimb ? pacing.climbS : pacing.timeOf(fadeOutP as number);
-    return { photos: c.photos, p: c.p, ...(c.unverified ? { unverified: true } : {}), fromS, toS, stepFromS: hold.startS, fadeInP: c.waits ? null : c.p, fadeOutP, endsWithClimb };
+    return { photos: c.photos, p: c.p, ...(c.unverified ? { unverified: true } : {}), fromS, toS, stepFromS: hold.startS, fadesIn: !c.waits, fadeOutP, endsWithClimb };
   });
   return { pacing, cards: placed };
 }
@@ -54,8 +63,8 @@ export function cardAt(cards: PlacedCard[], p: number, tau: number, stepS: numbe
   for (const x of cards) if (tau >= x.fromS && tau < x.toS && (!c || x.fromS >= c.fromS)) c = x;
   if (!c) return null;
   const k = Math.min(1,
-    c.fadeInP === null ? 1 : (p - c.fadeInP) / CARD_FADE,
-    // Progress stops at the top (and stands still in a hold there), so a card that reaches it fades by time.
+    c.fadesIn ? (tau - c.fromS) / CARD_FADE_S : 1,
+    // Progress stops at the top (and stands still in a hold there), so a card that reaches it fades out by time.
     c.endsWithClimb ? (c.toS - tau) / CARD_FADE_S : c.fadeOutP === null ? 1 : (c.fadeOutP - p) / CARD_FADE);
   const index = Math.min(Math.max(0, c.photos.length - 1), Math.max(0, Math.floor((tau - c.stepFromS) / stepS)));
   return { photos: c.photos, index, opacity: Math.min(1, Math.max(0, k)), ...(c.unverified ? { unverified: true } : {}) };

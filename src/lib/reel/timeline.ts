@@ -17,8 +17,9 @@ export const TIMING = { title: 3, descent: 3, climb: 40, outro: 6, summit: 4, ph
 /** Past this many seconds the Studio warns that the reel is long. */
 export const LONG_REEL_S = 90;
 
-// Windows in route progress, from the spike.
-const CAP_HOLD = 0.075, CAP_IN = 0.008, CAP_OUT = 0.012;
+// Windows in route progress, from the spike. A caption fades in by time once its place is reached
+// (about the spike's 0.008 of progress): progress stops at the top, so one there would never show.
+const CAP_HOLD = 0.075, CAP_IN_S = 0.3, CAP_OUT = 0.012;
 // Headlamps: rope teams a fixed walk (metres) ahead of the head, in twos and threes.
 const LAMPS = [70, 96, 215, 242, 268, 430, 458, 650, 676, 910];
 
@@ -137,8 +138,8 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
       if (o * hudOpacity > 0) labels.push({ beatId: b.id, opacity: o * hudOpacity });
     }
 
-    const cap = beats.filter((b) => b.kind === "caption" && p >= b.p && p < b.p + CAP_HOLD).pop();
-    const capK = cap ? clamp(Math.min((p - cap.p) / CAP_IN, (cap.p + CAP_HOLD - p) / CAP_OUT)) * hudOpacity : 0;
+    const cap = timed.filter((b) => b.kind === "caption" && p >= b.p && p < b.p + CAP_HOLD).pop();
+    const capK = cap ? clamp(Math.min((t - cap.t) / CAP_IN_S, (cap.p + CAP_HOLD - p) / CAP_OUT)) * hudOpacity : 0;
 
     return {
       phase, progress: shown, head, tod, sunAzimuthDeg, camera, lamps, titleOpacity, hudOpacity,
