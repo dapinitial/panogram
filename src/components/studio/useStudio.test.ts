@@ -47,10 +47,39 @@ describe("useStudio", () => {
   it("markSaved adopts the saved trip, updates the list and clears dirty and busy", () => {
     s().newTrip(); s().patch({ title: "x" }); useStudio.setState({ busy: true });
     const old = { id: "1", slug: "x", title: "x", region: "", route: rampRoute(), markers: [], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: false, fly: {}, createdAt: "2026-01-01" } as Trip;
-    s().setTrips([{ ...old, id: "0", createdAt: "2025-01-01" }]); s().markSaved(old);
+    s().setTrips([{ ...old, id: "0", createdAt: "2025-01-01" }]); s().markSaved(old, s().draft);
     expect(s().draft).toMatchObject({ id: "1", slug: "x" }); expect(s().dirty).toBe(false); expect(s().busy).toBe(false);
     expect(s().trips.map((t) => t.id)).toEqual(["1", "0"]);
-    s().markSaved({ ...old, title: "y" }); expect(s().trips.map((t) => t.title)).toEqual(["y", "x"]);
+    s().markSaved({ ...old, title: "y" }, s().draft); expect(s().trips.map((t) => t.title)).toEqual(["y", "x"]);
     expect(s().trips).toHaveLength(2);
+  });
+  const saved = () => ({ id: "1", slug: "x", title: "x", region: "", route: rampRoute(), markers: [], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: true, fly: {}, createdAt: "2026-01-01" } as Trip);
+  it("markSaved keeps the draft's route array so the map does not re-frame", () => {
+    s().newTrip(); s().applyImport(plot()); const r = s().draft!.route;
+    s().markSaved(saved(), s().draft); expect(s().draft!.route).toBe(r); expect(s().draft!.published).toBe(true);
+  });
+  it("markSaved keeps an edit made while the save was in flight, and leaves it dirty", () => {
+    s().newTrip(); s().patch({ title: "x" }); const from = s().draft;
+    s().patch({ region: "typed during save" }); s().markSaved(saved(), from);
+    expect(s().draft).toMatchObject({ id: "1", region: "typed during save" }); expect(s().dirty).toBe(true);
+  });
+  it("dropTrip removes the trip and closes it clean when it was open", () => {
+    const t = saved(); s().setTrips([t, { ...t, id: "2" }]); s().selectTrip(t); s().patch({ title: "y" });
+    s().dropTrip("2"); expect(s().draft!.id).toBe("1"); expect(s().dirty).toBe(true);
+    s().dropTrip("1"); expect(s().draft).toBeNull(); expect(s().dirty).toBe(false); expect(s().trips).toHaveLength(0);
+  });
+  it("ignores removing a marker that does not exist", () => {
+    s().removeMarker(0); expect(s().draft).toBeNull();
+    s().newTrip(); s().addMarker(mk("A")); s().selectMarker(0); useStudio.setState({ dirty: false });
+    s().removeMarker(3); s().removeMarker(-1);
+    expect(s().draft!.markers).toHaveLength(1); expect(s().selectedMarker).toBe(0); expect(s().dirty).toBe(false);
+  });
+  it("counts each opened draft so panels can drop per-trip confirms", () => {
+    const n = s().opened; s().newTrip(); s().selectTrip(saved()); s().loadDemo(); expect(s().opened).toBe(n + 3);
+    s().patch({ title: "z" }); expect(s().opened).toBe(n + 3);
+  });
+  it("keeps the team list across trip switches", () => {
+    s().setTeam([{ id: "u", handle: "me", isAdmin: false }], ["a@b.c"]); s().newTrip();
+    expect(s().editors).toHaveLength(1); expect(s().invites).toEqual(["a@b.c"]);
   });
 });

@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
-import StudioMock from "@/components/StudioMock";
+import TripStudio from "@/components/TripStudio";
 
-// MOCKUP — THROWAWAY. The proposed Studio layout round the reel spike.
-// Dev-only: it 404s in production so it can never go live by accident.
-export const metadata = { title: "Studio — layout mockup", robots: { index: false } };
+// The real Studio, for dev checks without a sign-in. Reads go through RLS as an anonymous
+// visitor (published trips only) and saves are refused by RLS: the layout, the fly-by and
+// the reel can be checked, nothing can be written. Dev-only: it 404s in production.
+export const metadata = { title: "Studio — dev check", robots: { index: false } };
 
 export default function StudioLabPage() {
   if (process.env.NODE_ENV === "production") notFound();
-  return <StudioMock />;
+  return <TripStudio baseUrl="" userId="dev" />;
 }

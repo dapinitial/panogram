@@ -18,18 +18,24 @@ export type Draft = {
 };
 export type SectionId = "trips" | "route" | "look" | "markers" | "share" | "team";
 export type StudioView = "flyby" | "reel";
+export type Editor = { id: string; handle: string; isAdmin: boolean };
 
 export type StudioState = {
   trips: Trip[]; draft: Draft | null; dirty: boolean; busy: boolean; error: string;
   view: StudioView; section: SectionId | null; selectedMarker: number | null; addMode: boolean;
   playing: boolean; pendingNav: (() => void) | null;
+  // Bumped whenever a different draft is opened, so panels can drop per-trip ui state (pending confirms).
+  opened: number;
+  editors: Editor[]; invites: string[];
   setTrips(t: Trip[]): void; patch(p: Partial<Draft>): void; patchFly(p: Partial<FlyConfig>): void; patchReel(p: Partial<ReelConfig>): void;
   patchMarker(i: number, p: Partial<TripMarker>): void; addMarker(m: TripMarker): void; removeMarker(i: number): void;
   applyImport(plot: AtlasPlot): void;
   guarded(fn: () => void): void; confirmNav(): void; cancelNav(): void;
   selectTrip(t: Trip): void; newTrip(): void; loadDemo(): void;
   setView(v: StudioView): void; openSection(s: SectionId | null): void; selectMarker(i: number | null): void;
-  setPlaying(b: boolean): void; setError(e: string): void; markSaved(saved: Trip): void;
+  setPlaying(b: boolean): void; setError(e: string): void;
+  markSaved(saved: Trip, savedFrom: Draft | null): void; dropTrip(id: string): void;
+  setTeam(editors: Editor[], invites: string[]): void;
 };
 
 export const blankDraft = (): Draft => ({
@@ -43,6 +49,8 @@ const summitOf = (route: MapRoutePoint[][]): number | null => {
   return Number.isFinite(m) ? Math.round(m) : null;
 };
 
+// A route worth flying: at least one segment with two points.
+export const hasRoute = (d: Draft | null): boolean => !!d && d.route.some((seg) => seg.length > 1);
 export const reelOf = (d: Draft | null): ReelConfig => d?.fly.reel ?? {};
 // The reel invents nothing: without a chosen story or a real day (date + times) the editor must ask.
 export const needsStory = (d: Draft | null): boolean => !!d && !reelOf(d).story && !hasRealDay(reelOf(d));
@@ -55,6 +63,7 @@ const draftOf = (t: Trip): Draft => ({
 
 // What opening a different draft resets; `view` is kept so the editor stays where it was.
 const FRESH = { dirty: false, error: "", addMode: false, selectedMarker: null, playing: false } as const;
+const fresh = (s: StudioState) => ({ ...FRESH, opened: s.opened + 1 });
 
 export const useStudio = create<StudioState>()((set, get) => {
   // Edit the draft (no-op without one) and mark it dirty. Callers pass a new object only
@@ -65,7 +74,7 @@ export const useStudio = create<StudioState>()((set, get) => {
   return {
     trips: [], draft: null, dirty: false, busy: false, error: "",
     view: "flyby", section: null, selectedMarker: null, addMode: false,
-    playing: false, pendingNav: null,
+    playing: false, pendingNav: null, opened: 0, editors: [], invites: [],
 
     setTrips: (trips) => set({ trips }),
     patch: (p) => edit((d) => ({ ...d, ...p })),
@@ -80,6 +89,8 @@ export const useStudio = create<StudioState>()((set, get) => {
     patchMarker: (i, p) => edit((d) => ({ ...d, markers: d.markers.map((m, j) => (j === i ? { ...m, ...p } : m)) })),
     addMarker: (m) => { edit((d) => ({ ...d, markers: [...d.markers, m] })); set({ addMode: false }); },
     removeMarker: (i) => {
+      const d = get().draft;
+      if (!d || i < 0 || i >= d.markers.length) return;
       edit((d) => ({ ...d, markers: d.markers.filter((_, j) => j !== i) }));
       set((s) => {
         const sel = s.selectedMarker;
@@ -107,15 +118,15 @@ export const useStudio = create<StudioState>()((set, get) => {
     confirmNav: () => { const go = get().pendingNav; set({ pendingNav: null }); go?.(); },
     cancelNav: () => set({ pendingNav: null }),
 
-    selectTrip: (t) => set({ ...FRESH, draft: draftOf(t) }),
-    newTrip: () => set({ ...FRESH, draft: blankDraft() }),
+    selectTrip: (t) => set((s) => ({ ...fresh(s), draft: draftOf(t) })),
+    newTrip: () => set((s) => ({ ...fresh(s), draft: blankDraft() })),
     loadDemo: () => {
       const p = featuredPlot(FEATURED[0]);
-      set({
-        ...FRESH, dirty: true,
+      set((s) => ({
+        ...fresh(s), dirty: true,
         draft: { ...blankDraft(), title: p.title, region: FEATURED[0].region, route: p.route, color: p.color ?? blankDraft().color,
           distanceM: p.distanceM, gainM: p.gainM, summitM: summitOf(p.route) },
-      });
+      }));
     },
 
     setView: (view) => set({ view }),
@@ -124,9 +135,19 @@ export const useStudio = create<StudioState>()((set, get) => {
     setPlaying: (playing) => set({ playing }),
     setError: (error) => set({ error }),
 
-    markSaved: (saved) => set((s) => ({
-      draft: draftOf(saved), dirty: false, busy: false,
+    // Keeps the live draft (its route array too, so the map does not re-frame) and only adopts what the
+    // server assigned. Edits made while the request was in flight make a new draft object, so `dirty`
+    // is cleared only when the draft is still the one the save started from.
+    markSaved: (saved, savedFrom) => set((s) => ({
+      draft: s.draft ? { ...s.draft, id: saved.id, slug: saved.slug, published: saved.published } : draftOf(saved),
+      dirty: s.draft === savedFrom ? false : s.dirty, busy: false,
       trips: [saved, ...s.trips.filter((t) => t.id !== saved.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     })),
+    // After a delete: the list drops the trip and, if it was the open one, the editor closes clean.
+    dropTrip: (id) => set((s) => ({
+      trips: s.trips.filter((t) => t.id !== id),
+      ...(s.draft?.id === id ? { draft: null, dirty: false } : {}),
+    })),
+    setTeam: (editors, invites) => set({ editors, invites }),
   };
 });
