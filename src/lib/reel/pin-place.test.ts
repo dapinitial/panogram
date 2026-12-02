@@ -121,4 +121,19 @@ describe("placePin in a wide frame", () => {
   it("hides a label whose mark would sit on the HUD on either side", () => {
     expect(placePin(wide({ x: COL / 2, y: 150 })).visible).toBe(false);
   });
+
+  describe("a showing caption (protocol 9: nothing is drawn over its unverified mark)", () => {
+    const caption: Rect = { left: 23, top: 290, right: 357, bottom: 312 };
+    it("hides a label, dot and all, whose only places overlap the caption, and shows it once the caption is gone", () => {
+      expect(placePin(base({ x: 150, y: 300, clear: [caption] })).visible).toBe(false);
+      expect(placePin(base({ x: 150, y: 300 })).visible).toBe(true);
+    });
+    it("moves a label to the side of its dot that is clear of the caption", () => {
+      const right: Rect = { left: 160, top: 290, right: 357, bottom: 312 };
+      expect(on({ x: 150, y: 300, textW: 100, clear: [right] }).side).toBe("left");
+    });
+    it("leaves a label well away from the caption as it was", () => {
+      expect(on({ x: 150, y: 500, clear: [caption] })).toEqual(on({ x: 150, y: 500 }));
+    });
+  });
 });

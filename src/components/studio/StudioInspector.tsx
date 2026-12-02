@@ -34,7 +34,7 @@ export default function StudioInspector({ baseUrl, userId, reel, onView, onPickM
   return (
     <aside className="st-inspector st-glass" aria-label={title} data-size={sheet.size}>
       {/* Shown only where the panel is a sheet (globals.css). */}
-      <button type="button" className="st-sheet-handle" aria-label={sheet.size === "half" ? "Make the panel taller" : "Make the panel smaller"}
+      <button type="button" className="st-sheet-handle" aria-label="Taller panel"
         {...sheet.handle} />
       <div className="st-ins-head">
         <h2>{title}</h2>

@@ -53,7 +53,8 @@ iframe; the safety marks (a caption's dashed amber, the card's tag) never go und
 At 9:16 and narrower both columns are the whole frame, so the tall reel is unchanged; wider, the
 camera pads its left side (`leftPad`, none under 2 px) so the head of the route sits in the open part of the frame.
 In every shape, tall included, the pins keep a safety label's "unverified" mark clear of the HUD, the
-brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`).
+brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`). While a caption shows, no
+label at all may cover it (`clear` in `pin-place.ts`): a label with no free place there hides, dot and all, until the caption goes.
 
 ## Files
 

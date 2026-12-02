@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SHEET_MEDIA, sheetAfter, type SheetSize } from "./sheet";
+import { clickEndsDrag, SHEET_MEDIA, sheetAfter, type SheetSize } from "./sheet";
+import { SECTIONS } from "./StudioRail";
 import { useStudio } from "./useStudio";
 
 // The inspector's bottom-sheet behaviour on a phone: its height (half or tall, from the handle by tap,
@@ -11,9 +12,21 @@ import { useStudio } from "./useStudio";
 /** True while the inspector is drawn as a bottom sheet (SHEET_MEDIA, the phone blocks in globals.css). */
 export const isSheet = () => typeof window !== "undefined" && window.matchMedia(SHEET_MEDIA).matches;
 
+/**
+ * Close the open section. If focus was inside the panel it goes to that section's rail button, not
+ * to the page (the panel and its focused control are about to go).
+ */
+export function closeSheet() {
+  const { section, openSection } = useStudio.getState();
+  if (!section) return;
+  const inside = !!document.activeElement?.closest(".st-inspector");
+  openSection(null);
+  const label = SECTIONS.find((s) => s.id === section)?.label;
+  if (inside && label) document.querySelector<HTMLElement>(`.st-rail button[aria-label="${label}"]`)?.focus();
+}
+
 export function useSheet() {
   const section = useStudio((s) => s.section);
-  const openSection = useStudio((s) => s.openSection);
   const [size, setSize] = useState<SheetSize>("half");
   // Every section opens at the lower height, so the map or the reel stays in view.
   const [shownFor, setShownFor] = useState(section);
@@ -21,32 +34,33 @@ export function useSheet() {
 
   const apply = (g: "tap" | number) => {
     const next = sheetAfter(size, g);
-    if (next === "closed") openSection(null); else setSize(next);
+    if (next === "closed") closeSheet(); else setSize(next);
   };
 
-  // A drag on the handle; its click (a tap, Enter or Space) toggles, unless that click ends a drag.
-  const from = useRef<number | null>(null), dragged = useRef(false);
+  // A drag on the handle; its click (a tap, Enter or Space) toggles, unless that click only ends a drag.
+  const from = useRef<number | null>(null), dragEnd = useRef(-Infinity);
   const handle = {
+    "aria-expanded": size === "tall",
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-      from.current = e.clientY; dragged.current = false; e.currentTarget.setPointerCapture(e.pointerId);
+      from.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId);
     },
     onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
       if (from.current === null) return;
       const dy = e.clientY - from.current;
       from.current = null;
-      if (Math.abs(dy) >= 8) { dragged.current = true; apply(dy); }
+      if (Math.abs(dy) >= 8) { dragEnd.current = performance.now(); apply(dy); }
     },
     onPointerCancel: () => { from.current = null; },
-    onClick: () => { if (dragged.current) { dragged.current = false; return; } apply("tap"); },
+    onClick: (e: React.MouseEvent) => { if (!clickEndsDrag(e.detail, performance.now() - dragEnd.current)) apply("tap"); },
   };
 
   // Escape closes the sheet. A menu or field that used the key itself marks it handled (defaultPrevented).
   useEffect(() => {
     if (!section) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && isSheet()) openSection(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && isSheet()) closeSheet(); };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [section, openSection]);
+  }, [section]);
 
   return { size, handle };
 }

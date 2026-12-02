@@ -192,7 +192,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
             : <button type="button" className="st-play is-go" disabled={!routed} onClick={() => setPlayToken((n) => n + 1)}>▶ Fly the trail</button>}
           {routed && (
             <span className="st-figures">
-              {km(draft.distanceM)} km · +{Math.round(draft.gainM)} m{draft.summitM != null ? ` · ${draft.summitM.toLocaleString()} m` : ""}
+              {km(draft.distanceM)}{"\u00a0"}km · +{Math.round(draft.gainM)}{"\u00a0"}m{draft.summitM != null ? ` · ${draft.summitM.toLocaleString()}\u00a0m` : ""}
             </span>
           )}
         </footer>

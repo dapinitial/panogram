@@ -1,6 +1,7 @@
 // Where a reel label goes, so it is honest and whole: a label whose place (its dot) is out of
 // the shot is not drawn, and a safety-critical label's "unverified" mark always lies wholly in
-// the frame and clear of the HUD and the logo. The name gives way (ellipsis), the mark never does.
+// the frame and clear of the HUD and the logo. No label is drawn over a showing caption (its mark).
+// The name gives way (ellipsis), the mark never does.
 // On the left of its dot the text reads mark, then name, so if anything is ever cut it is the name.
 
 export type PinSide = "left" | "right";
@@ -21,6 +22,8 @@ export type PinInput = {
   prefer: PinSide; current?: PinSide;
   /** Areas the mark must not sit under (the logo, the HUD), in frame px. */
   avoid?: Rect[];
+  /** Areas no part of the label (dot or text) may cover: a caption while it shows, so nothing is drawn over its mark. */
+  clear?: Rect[];
 };
 export type PinPlace = { visible: false } | {
   visible: true; side: PinSide; maxW: number; textLeft: number; textRight: number; markLeft: number; markRight: number;
@@ -46,12 +49,15 @@ export function placePin(o: PinInput): PinPlace {
     const markLeft = side === "right" ? textRight - o.markW : textLeft;
     return { side, maxW: room[side], textLeft, textRight, markLeft, markRight: markLeft + o.markW };
   };
-  // A side is usable when the whole mark fits there and is clear of everything to avoid.
+  // A side is usable when the whole mark fits there and is clear of everything to avoid, and the
+  // whole label (dot to end of text) is clear of everything to keep clear.
   const usable = (side: PinSide) => {
+    const s = span(side), half = o.lineH / 2, top = o.y - half, bottom = o.y + half;
+    const label = side === "right" ? { left: o.x - o.dotW / 2, right: s.textRight, top, bottom } : { left: s.textLeft, right: o.x + o.dotW / 2, top, bottom };
+    if ((o.clear ?? []).some((r) => hits(label, r))) return false;
     if (o.markW <= 0) return true;
     if (room[side] < o.markW) return false;
-    const s = span(side), half = o.lineH / 2;
-    const mark = { left: s.markLeft, right: s.markRight, top: o.y - half, bottom: o.y + half };
+    const mark = { left: s.markLeft, right: s.markRight, top, bottom };
     return !(o.avoid ?? []).some((r) => hits(mark, r));
   };
   const shown = (side: PinSide) => Math.min(o.textW, room[side]);

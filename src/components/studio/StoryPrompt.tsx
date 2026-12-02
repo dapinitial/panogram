@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import type { ReelStory } from "@/lib/reel/types";
 import { useStudio } from "./useStudio";
-import { isSheet } from "./useSheet";
+import { closeSheet, isSheet } from "./useSheet";
 
 // Covers the reel until the editor says what kind of day it was: the reel invents no
 // night and no sunrise, so without a story (or a real date and times) it has to ask.
@@ -20,7 +20,7 @@ export default function StoryPrompt({ onChosen }: { onChosen: () => void }) {
   const { patchReel, openSection, setPlaying } = useStudio.getState();
   const playing = useStudio((s) => s.playing);
   useEffect(() => { if (playing) setPlaying(false); }, [playing, setPlaying]);
-  useEffect(() => { if (isSheet() && useStudio.getState().section) openSection(null); }, [openSection]);
+  useEffect(() => { if (isSheet()) closeSheet(); }, []);
   const pick = (story: ReelStory) => { patchReel({ story }); onChosen(); };
 
   return (

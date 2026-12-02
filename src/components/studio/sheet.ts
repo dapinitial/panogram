@@ -16,3 +16,8 @@ export function sheetAfter(size: SheetSize, gesture: "tap" | number): SheetSize 
   if (gesture >= SHEET_DRAG_PX) return size === "tall" ? "half" : "closed";
   return size;
 }
+
+/** A pointer click this soon after a drag on the handle ended is that drag's own click, not a tap. */
+export const DRAG_CLICK_MS = 400;
+/** Whether a click on the handle only ends a drag (so must not toggle). `detail` 0 is a keyboard click, never swallowed. */
+export const clickEndsDrag = (detail: number, sinceDragMs: number): boolean => detail > 0 && sinceDragMs < DRAG_CLICK_MS;

@@ -42,7 +42,8 @@ function pin(map: mapboxgl.Map, label: string, cls: string, lng: number, lat: nu
 
 // The frame's size and what an unverified mark must stay clear of (the logo, the HUD, ...), read once
 // per painted frame and shared by the beat pins and the peak pins (both get the same frame object).
-type Geometry = { w: number; h: number; avoid: Rect[] };
+// `clear` is the caption while it shows: no label at all may cover it, so its "unverified" mark is never under one.
+type Geometry = { w: number; h: number; avoid: Rect[]; clear: Rect[] };
 const AVOID = [".reel-brand", ".reel-hud", ".mapboxgl-ctrl-bottom-left", ".mapboxgl-ctrl-bottom-right"];
 const geometry = new WeakMap<mapboxgl.Map, { frame: ReelFrame; geo: Geometry }>();
 function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
@@ -50,16 +51,16 @@ function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
   if (hit?.frame === frame) return hit.geo;
   const box = map.getContainer(), reel = box.parentElement;
   const origin = box.getBoundingClientRect();
-  const avoid: Rect[] = [];
+  const rect = (el: Element): Rect => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
+  };
   // The HUD and logo are in the overlay's columns; Mapbox's logo and attribution sit in the bottom
   // corners; on the embed page the "Panogram" wordmark is the reel's sibling, drawn over it.
   const els = [...AVOID.map((sel) => reel?.querySelector(sel)), reel?.parentElement?.querySelector(":scope > .embed-brand")];
-  for (const el of els) {
-    if (!el) continue;
-    const r = el.getBoundingClientRect();
-    avoid.push({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
-  }
-  const geo = { w: box.clientWidth, h: box.clientHeight, avoid };
+  const avoid = els.filter((el): el is Element => !!el).map(rect);
+  const cap = (frame.caption?.opacity ?? 0) > 0 ? reel?.querySelector(".reel-cap") : null;
+  const geo = { w: box.clientWidth, h: box.clientHeight, avoid, clear: cap ? [rect(cap)] : [] };
   geometry.set(map, { frame, geo });
   return geo;
 }
@@ -103,11 +104,11 @@ function fit(map: mapboxgl.Map, frame: ReelFrame, pins: Pin[]) {
   const placed = pins.map((p) => {
     const { x, y } = map.project(p.lngLat);
     return placePin({ x, y, frameW: geo.w, frameH: geo.h, textW: p.natural, markW: p.markW, lineH: p.lineH, dotW: p.dotW,
-      prefer: p.prefer, current: p.hidden ? undefined : p.side, avoid: p.mark ? geo.avoid : undefined });
+      prefer: p.prefer, current: p.hidden ? undefined : p.side, avoid: p.mark ? geo.avoid : undefined, clear: geo.clear });
   });
   pins.forEach((p, k) => {
     const r = placed[k];
-    // A label whose place is out of the shot (or whose mark has nowhere whole to go) is not drawn.
+    // A label whose place is out of the shot (or whose mark has nowhere whole to go, or that would cover a showing caption) is not drawn.
     if (!r.visible) { if (!p.hidden) { p.hidden = true; p.inner.style.visibility = "hidden"; } return; }
     if (p.hidden) { p.hidden = false; p.inner.style.visibility = ""; }
     if (r.side !== p.side) {

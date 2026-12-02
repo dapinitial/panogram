@@ -90,7 +90,7 @@ export default function TripReelImpl(props: TripReelProps) {
       const el = frameEl.current; ctx.current.heightPx = el?.clientHeight || 800; ctx.current.widthPx = el?.clientWidth || 450; // read each paint: a resize reframes
       const f = tl.frame(t);
       paintFrame(map, f, ctx.current);
-      beatPins.current?.paint(f); peaks.paint(f); overlay.current?.paint(f);
+      overlay.current?.paint(f); beatPins.current?.paint(f); peaks.paint(f); // overlay first: pins keep clear of its caption
       painted = t; dirty.current = false;
     };
     const tick = (now: number) => {
