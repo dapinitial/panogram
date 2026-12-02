@@ -1743,8 +1743,8 @@ a.who:hover .handle { color: var(--ink); }
 .reel-cover i span { display: block; width: 40%; height: 100%; background: var(--reel-accent); animation: reel-load 1.1s ease-in-out infinite; }
 @keyframes reel-load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .reel-cover i span { animation: none; width: 100%; opacity: 0.5; } }
-/* The dev-only harness at /lab/reel: a 9:16 frame centred on the page, or the bare frame for export. */
-.reel-lab { position: fixed; inset: 0; z-index: 60; background: #05060a; display: grid; grid-template-rows: minmax(0, 1fr); justify-items: center; padding: 10px; }
-.reel-lab-frame { height: 100%; aspect-ratio: 9 / 16; max-width: 100%; border-radius: 14px; overflow: hidden; }
+/* The public reel page (/embed/<slug>/reel) and the dev-only harness at /lab/reel: a 9:16 frame centred on the page; the harness also has the bare frame for export. */
+.reel-lab, .reel-page { position: fixed; inset: 0; z-index: 60; background: #05060a; display: grid; grid-template-rows: minmax(0, 1fr); justify-items: center; padding: 10px; }
+.reel-lab-frame, .reel-page-frame { height: 100%; aspect-ratio: 9 / 16; max-width: 100%; border-radius: 14px; overflow: hidden; }
 .reel-lab--export { padding: 0; }
 .reel-lab--export .reel-lab-frame { width: 100%; aspect-ratio: auto; border-radius: 0; }

@@ -47,6 +47,7 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
 | File | What it does |
 |---|---|
 | `types.ts` | `ReelConfig` (the settings stored in `trip.fly.reel`), its defaults, `ReelFrame`, `Timeline` |
+| `ready.ts` | Whether a saved trip can play with no editor present: a route that climbs and a story or a real day. The public reel page (`/embed/<slug>/reel`) asks this |
 | `track.ts` | Maths on the route: distance, elevation, slope, crossings, steepest stretch, nearest point, heading |
 | `beats.ts` | Markers and automatic captions turned into ordered beats; the 150 m on-route rule |
 | `pacing.ts` | Reel seconds to route progress and back, with the photo holds built in |
