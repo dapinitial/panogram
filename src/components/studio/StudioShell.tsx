@@ -14,7 +14,9 @@ import StudioInspector from "./StudioInspector";
 import StudioRail from "./StudioRail";
 import StudioTimeline, { SEEK_INTO_S, type ReelInfo } from "./StudioTimeline";
 import StudioTopBar from "./StudioTopBar";
+import { DROP_TEXT, leftOutText, planDrop, replaceQuestion } from "./route-drop";
 import { hasRoute, needsStory, useStudio, type StudioView } from "./useStudio";
+import { useRouteDrop } from "./useRouteDrop";
 import { useStudioActions } from "./useStudioActions";
 
 // The Studio: the trip's map full-bleed behind floating glass panels (top bar, icon
@@ -25,6 +27,7 @@ import { useStudioActions } from "./useStudioActions";
 // Guards kept from the old Studio: unsaved-changes prompt before switching trip,
 // `beforeunload` while dirty, a global error toast, LIVE warnings before delete and
 // unpublish (Trips, Share), no self-revoke (Team), and Stop for a running flight.
+// A route file dropped anywhere is imported; on a trip that already has a route it asks first.
 
 const km = (m: number) => (m / 1000).toFixed(1);
 
@@ -39,7 +42,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const section = useStudio((s) => s.section);
   const opened = useStudio((s) => s.opened);
   const { setError, setPlaying, setView, addMarker, patchMarker, confirmNav, cancelNav, openSection, selectMarker } = useStudio.getState();
-  const { refresh, refreshEditors } = useStudioActions();
+  const { refresh, refreshEditors, importFile } = useStudioActions();
   // The fly-by is driven by tokens TripGlobe watches: each bump starts (or stops) one flight.
   const [playToken, setPlayToken] = useState(0);
   const [stopToken, setStopToken] = useState(0);
@@ -59,6 +62,27 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const reelInfo = usable && !!route && ready?.route === route ? ready.info : null;
 
   useEffect(() => { refresh(); refreshEditors(); }, [refresh, refreshEditors]);
+
+  // A route dropped on a trip that has one waits for the editor's answer: a drop is far easier to
+  // make by accident than the file picker, and the trip may be live. Tied to the trip it was dropped
+  // on (`opened`), so opening another trip drops the question rather than asking it of that one.
+  const [pendingRoute, setPendingRoute] = useState<{ file: File; leftOut: number; openedAt: number } | null>(null);
+  const askReplace = pendingRoute?.openedAt === opened ? pendingRoute : null;
+  const importDropped = async (file: File, leftOut: number) => {
+    const format = await importFile(file);
+    if (!format) return; // importFile has shown why
+    track("plot_import", { props: { format, from: "studio_drop" } });
+    if (leftOut) setError(leftOutText(file.name, leftOut));
+  };
+  const dropping = useRouteDrop((files) => {
+    const plan = planDrop(files);
+    if (!plan) return;
+    if ("refuse" in plan) { setError(plan.refuse); return; }
+    const st = useStudio.getState();
+    if (!hasRoute(st.draft)) { void importDropped(plan.route, plan.leftOut); return; }
+    setError(""); // an earlier toast is not about this question
+    setPendingRoute({ file: plan.route, leftOut: plan.leftOut, openedAt: st.opened });
+  });
 
   // Warn before the tab closes with unsaved work.
   useEffect(() => {
@@ -129,13 +153,20 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
 
       <StudioTopBar onView={changeView} />
 
-      {(pendingNav || error) && (
+      {(pendingNav || askReplace || error) && (
         <div className="st-alerts">
           {pendingNav && (
             <div className="st-unsaved st-glass" role="alertdialog" aria-label="Unsaved changes">
               <span>You have unsaved changes on this trip.</span>
               <button type="button" className="st-btn" onClick={confirmNav}>Discard changes</button>
               <button type="button" className="st-btn is-primary" onClick={cancelNav}>Keep editing</button>
+            </div>
+          )}
+          {askReplace && (
+            <div className="st-unsaved st-glass" role="alertdialog" aria-label="Replace the route">
+              <span>{replaceQuestion(askReplace.file.name)}</span>
+              <button type="button" className="st-btn" onClick={() => { setPendingRoute(null); void importDropped(askReplace.file, askReplace.leftOut); }}>{DROP_TEXT.replace}</button>
+              <button type="button" className="st-btn is-primary" onClick={() => setPendingRoute(null)}>{DROP_TEXT.keep}</button>
             </div>
           )}
           {error && (
@@ -164,6 +195,8 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
           )}
         </footer>
       )}
+
+      {dropping && <div className="st-dropzone" role="status"><p>{DROP_TEXT.target}</p></div>}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import type { Timeline } from "@/lib/reel/types";
 import { track } from "@/lib/telemetry";
 import { useStudio } from "./useStudio";
 
-// The Reel view's bottom bar (ported from the mockup's .sm-timeline): play / pause, the time,
+// The Reel view's bottom bar: play / pause, the time,
 // and a track that scrubs by pointer and by keys (← → one second, Home / End) with a tick per
 // beat and the phases below. The ticks are buttons in a layer over the slider, not inside it:
 // a slider's children are presentational, so ticks inside it would be hidden from screen readers.

@@ -9,6 +9,6 @@ const Impl = dynamic(() => import("./ClimbReelImpl"), {
   loading: () => <div className="climb-stage"><p className="climb-note">Lifting the mountain…</p></div>,
 });
 
-export default function ClimbReel(props: { shell?: boolean; brand?: string }) {
-  return <Impl {...props} />;
+export default function ClimbReel() {
+  return <Impl />;
 }

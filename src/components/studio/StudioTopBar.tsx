@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BRAND } from "@/lib/brand";
+import { BRAND, studioMark } from "@/lib/brand";
 import { useStudio, type StudioView } from "./useStudio";
 import { useStudioActions } from "./useStudioActions";
 
@@ -20,6 +20,11 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   const { guarded, selectTrip, newTrip } = useStudio.getState();
   const { save } = useStudioActions();
   const [menu, setMenu] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const mark = studioMark(BRAND, logoFailed);
+  // A logo that failed before React was listening (the server-rendered page) never fires onError here.
+  const logoRef = useRef<HTMLImageElement>(null);
+  useEffect(() => { const img = logoRef.current; if (img?.complete && !img.naturalWidth) setLogoFailed(true); }, []);
   const switchRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -41,8 +46,8 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
     <header className="st-top st-glass">
       <div className="st-brand">
         {/* eslint-disable-next-line @next/next/no-img-element -- a client's logo from any host, sized by CSS */}
-        {BRAND.logoUrl && <img src={BRAND.logoUrl} alt={BRAND.name || "Logo"} />}
-        <span>Studio</span>
+        {mark.logo && <img ref={logoRef} src={mark.logo.src} alt={mark.logo.alt} onError={() => setLogoFailed(true)} />}
+        <span>{mark.word}</span>
       </div>
 
       <div className="st-switch" ref={switchRef} onKeyDown={(e) => { if (e.key === "Escape" && menu) closeMenu(); }}>

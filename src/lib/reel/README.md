@@ -1,0 +1,72 @@
+# The reel engine
+
+A reel is a short vertical film of a trip: the map flies in to a title, drops to the trailhead,
+follows the route up to its high point with the trip's markers, captions and photos along the way,
+and holds on the top. This folder is the pure half of it: plain functions with no map, no DOM and
+no React, each tested by the `*.test.ts` file beside it (`npm test`). The drawing half lives in
+`src/components/reel/`; the Studio's controls for it in `src/components/studio/`.
+
+## How data flows
+
+```
+route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─► renderer
+                       │         ▲          ▲
+           markers ────┘─────────┘          │
+           reel settings (trip.fly.reel) ───┘
+```
+
+1. **track** (`track.ts`): the route joined into one line, gaps in elevation filled, cut at the
+   high point (or kept whole when `span` is `"full"`). Distance, elevation, slope, 500 m crossings,
+   the steepest stretch and the nearest point to a marker are all read from it. No elevation, no reel.
+2. **beats** (`beats.ts`): the story's moments. Each marker within 150 m of the route becomes a
+   label (plus its caption and photo card, if any); farther away it is a landmark seen near the top.
+   Automatic beats (500 m crossings, halfway, steepest stretch, "Headlamps on", "First light", and
+   "Summit" or "High point") are only made when the track or the editor's choices prove them.
+3. **timeline** (`timeline.ts`): `buildTimeline` works everything out once, including the photo
+   holds (`pacing.ts`, `cards.ts`), the light (`sky.ts`, or the real sun via `clock.ts` and
+   `src/lib/sun.ts` when a date and both times are entered) and the camera (`camera.ts`). It returns
+   the length, the beats with their times (the Studio's timeline ticks) and `frame(t)`.
+4. **frame** (`ReelFrame` in `types.ts`): everything on screen at second `t`. It is the one hand-over
+   between the two halves: the renderer takes a `ReelFrame` and nothing else.
+5. **renderer** (`src/components/reel/`): `TripReelImpl.tsx` picks which `t` to show (from the
+   Studio's `playhead.ts`, or its own clock in the embed) and passes the frame to `reel-map.ts` (map,
+   sky, route, lamps), `ReelPins.ts` (labels on the terrain, placed by `pin-place.ts`) and
+   `ReelOverlay.tsx` (title, HUD, caption, photo card, brand logo).
+
+## Files
+
+| File | What it does |
+|---|---|
+| `types.ts` | `ReelConfig` (the settings stored in `trip.fly.reel`), its defaults, `ReelFrame`, `Timeline` |
+| `track.ts` | Maths on the route: distance, elevation, slope, crossings, steepest stretch, nearest point, heading |
+| `beats.ts` | Markers and automatic captions turned into ordered beats; the 150 m on-route rule |
+| `pacing.ts` | Reel seconds to route progress and back, with the photo holds built in |
+| `cards.ts` | When each photo card is on screen and which photo it shows |
+| `carousel.ts` | A paused viewer stepping through a card without moving the playhead |
+| `timeline.ts` | `buildTimeline` and `frame(t)`; the timings (`TIMING`) and the long-reel warning |
+| `sky.ts` | Sky colours as a function of time of day; each story's light |
+| `clock.ts` | The on-screen clock and the real day, only from times the editor typed |
+| `camera.ts` | Camera poses for the opening, title, climb and summit |
+| `playhead.ts` | The reel's clock, outside React, read by subscription |
+| `pin-place.ts` | Which side of its dot a label goes, or whether it is hidden |
+| `photo-place.ts` | Where an uploaded photo goes: an existing marker, a new one, or Unplaced |
+| `fixtures.ts` | A test route with an answer you can check by eye |
+
+## Three rules that must hold
+
+1. **Everything is a function of time.** What is on screen at second `t` comes from `frame(t)` and
+   nothing else: no animation timers, no CSS animations that run on their own, no state carried from
+   the previous frame (the loading cover's bar is the one exception: it is not part of the film).
+   Playing, scrubbing and frame-by-frame export then always agree.
+2. **The safety rail** (`CLAUDE.md` protocol 9). A marker whose type is safety-critical
+   (`safetyCritical` in `src/lib/trip-poi.ts`) is flagged `unverified` on all its beats. Its label
+   carries the word "unverified" in its own element, which is never shortened; if the whole mark
+   cannot fit inside the frame, clear of the HUD and the logo, `pin-place.ts` hides the label rather
+   than show it without the mark. Its caption ends "· unverified" and is drawn in amber with a dashed
+   underline; its photo card is drawn unverified (a dashed amber outline and the mark). Never "attempt this" wording.
+3. **Nothing shown that nobody entered.** No clock unless both times were typed; no night, headlamps
+   or sunrise unless the editor chose the Alpine start story (or the real day says so); "Summit" only
+   when a Summit marker sits within 150 m of the high point, otherwise "High point"; no share of the
+   climb or steepest stretch for a route whose elevation cannot prove them. When in doubt, show less.
+
+When you change something here, add or change the test first: the tests are the specification.

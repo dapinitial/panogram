@@ -13,6 +13,7 @@ editing.
 - `npm run dev` — local dev (http://localhost:3000)
 - `npm run build` — production build + typecheck (run before committing non-trivial changes)
 - `npm run lint` — eslint
+- `npm test` — vitest: the pure-logic tests (`src/**/*.test.ts`), which double as the reel's specification
 - `supabase db push` — apply new migrations to the live DB (deploys to production — get explicit OK)
 
 ## Commit conventions
@@ -106,9 +107,30 @@ editing.
 - `src/components/` — `Nav`, `Feed`, `PostCard`, `Immersive`+`PanoViewer*` (viewer + draw tool + sightings + sun layer), `Upload`, `AuthSheet`
 - `src/lib/` — supabase clients, `db.ts` (live-DB data access), `email.ts`, `telemetry.ts`, `types.ts`, `mock.ts`,
   `sun.ts` (deterministic sun layer), `exif.ts` (capture-geo extraction), `reproject.ts` (server-only equirect↔rectilinear for AI tagging)
+- `src/lib/reel/` — the reel engine, pure (no map, DOM or React): route → track → beats → timeline →
+  `frame(t)`. Read its `README.md` before changing it. `src/components/reel/` draws a frame (`TripReel`)
+- `src/components/studio/` — the Studio (trip editor): full-bleed map, floating panels, one Zustand store
+  (`useStudio`), network calls in `useStudioActions`; `photo-edit.ts` (pure photo moves),
+  `route-drop.ts` + `useRouteDrop` (drop a route anywhere). `TripStudio.tsx` is its entry point
+- `src/lib/` (trips) — `trip-poi.ts` (trip marker types, which are safety-critical), `trip-media.ts`
+  (the only storage calls for trips), `pin-label.ts` (map pin words, "unverified" mark), `brand.ts`
+  (the deployment's brand, from `NEXT_PUBLIC_BRAND_*`, build-time)
+- `src/app/lab/` — dev-only pages (`/lab/studio`, `/lab/reel`, `/lab/climb` spike); 404 in production
+- `docs/decisions/` — one short file per design decision (what, why, what was rejected)
 - `src/proxy.ts` — session refresh (Next 16 "proxy", formerly middleware)
 - `supabase/migrations/` — schema + RLS (source of truth for the DB)
 - `docs/VISION.md` — product thesis · `.githooks/` — secret-scan pre-commit
+
+## Recipes (reel and Studio)
+- **Add a marker type**: one entry in `TRIP_POI` in `src/lib/trip-poi.ts` (label, `safetyCritical`).
+  Menus, labels and the safety styling all derive from it. Do not add it to `POI` in `types.ts`
+  (that list is shared with annotations, whose DB column has a CHECK).
+- **Add an automatic caption**: in `autoBeats` in `src/lib/reel/beats.ts`, plus a test in
+  `beats.test.ts`. Only say what the track or the editor's choices prove (see the reel README).
+- **Add a story**: a new `ReelStory` in `src/lib/reel/types.ts`, its light in `sky.ts`
+  (`todForStory`), and a choice in `StoryPrompt.tsx` (and in the Story pills in `ReelLook.tsx`).
+- **Change the overlay**: `src/components/reel/ReelOverlay.tsx` and the `.reel-*` block in
+  `globals.css`. Keep the "unverified" mark whole and visible (protocol 9).
 
 ## Setup (new clone)
 `cp .env.example .env.local` → fill keys → `git config core.hooksPath .githooks` →

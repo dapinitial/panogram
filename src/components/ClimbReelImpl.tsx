@@ -27,12 +27,6 @@ const HERO = 3, FALL = 3, CLIMB = 40, OUT = 6;
 const TOTAL = HERO + FALL + CLIMB + OUT;
 /** Route progress (0..1) during the climb, as a function of how far through the climb we are (0..1). */
 const progressAt = (u: number) => u * 0.7 + ((1 - Math.cos(Math.PI * u)) / 2) * 0.3;
-/** The second on the timeline at which the route head reaches progress `p`. */
-function timeOfProgress(p: number): number {
-  let lo = 0, hi = 1;
-  for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (progressAt(mid) < p) lo = mid; else hi = mid; }
-  return HERO + FALL + lo * CLIMB;
-}
 
 const FT = 3.28084, MI = 1609.344;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -86,8 +80,7 @@ const todOf = (p: number) => kf<number>([[0, 0], [0.35, 0], [0.7, 0.5], [0.92, 0
 
 type Wx = "clear" | "snow" | "rain";
 
-/** `shell`: the Studio mockup draws its own controls round the frame. `brand`: a logo shown on the reel. */
-export default function ClimbReelImpl({ shell = false, brand }: { shell?: boolean; brand?: string }) {
+export default function ClimbReelImpl() {
   const f = FEATURED[0];
   const box = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -463,20 +456,6 @@ export default function ClimbReelImpl({ shell = false, brand }: { shell?: boolea
         return ready;
       },
       seek: (t: number) => { playRef.current = false; setPlaying(false); applyRef.current(t); },
-      play: () => { playRef.current = true; setPlaying(true); },
-      pause: () => { playRef.current = false; setPlaying(false); },
-      t: () => tRef.current,
-      playing: () => playRef.current,
-      setWx: (w: Wx) => setWx(w),
-      // Every beat with the second it lands on, for a timeline.
-      beats: [
-        ...miles.map((m) => ({ t: timeOfProgress(m.p), kind: "milestone", label: m.label })),
-        ...captions.map((c) => ({ t: timeOfProgress(c.p), kind: "caption", label: c.text })),
-        ...cards.map((c) => ({ t: timeOfProgress(c.p), kind: "photo", label: c.text })),
-      ].sort((a, b) => a.t - b.t),
-      phases: [
-        { t: 0, label: "Title" }, { t: HERO + FALL, label: "Climb" }, { t: HERO + FALL + CLIMB, label: "Sunrise" },
-      ],
     };
 
     return () => { dead = true; cancelAnimationFrame(raf); mapRef.current = null; map.remove(); };
@@ -508,7 +487,7 @@ export default function ClimbReelImpl({ shell = false, brand }: { shell?: boolea
   if (!TOKEN) return <div className="climb-stage"><p className="climb-note">3D needs a Mapbox key (NEXT_PUBLIC_MAPBOX_TOKEN).</p></div>;
 
   return (
-    <div className={"climb-stage" + (exportMode ? " climb-stage--export" : "") + (shell ? " climb-stage--shell" : "")} style={{ "--climb-accent": ACCENT } as React.CSSProperties}>
+    <div className={"climb-stage" + (exportMode ? " climb-stage--export" : "")} style={{ "--climb-accent": ACCENT } as React.CSSProperties}>
       <div className="climb-frame" ref={frameRef}>
         <div className="climb-map" ref={box} />
 
@@ -543,9 +522,6 @@ export default function ClimbReelImpl({ shell = false, brand }: { shell?: boolea
           <span>Lifting the mountain</span>
           <i><span /></i>
         </div>
-
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {brand && <img className="climb-brand" src={brand} alt="" />}
 
         {err && <div className="climb-note">{err}</div>}
       </div>
