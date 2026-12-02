@@ -819,6 +819,9 @@ button.stat:hover { color: var(--ink); }
    fly-by and the public embed through TripGlobe, the Atlas through MapView and MapView3D). Two critical pins that
    overlap each other are not resolved here. */
 .plot-pin.is-critical { z-index: 1; }
+/* Each of those maps' containers is its own stacking context, so no pin (raised or not) ever paints above anything
+   outside its map: the Atlas's panels and controls, the Studio's bars. Mapbox's own controls inside stay above pins. */
+.map-stage, .trip-globe { isolation: isolate; }
 .plot-pin.is-critical .plot-pin-dot { background: transparent; border: 2px dashed #ffcd64; width: 15px; height: 15px; }
 .plot-pin-label {
   position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%);
