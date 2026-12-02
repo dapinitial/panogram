@@ -3,17 +3,23 @@
 import FlybyLook from "./FlybyLook";
 import MarkersSection from "./MarkersSection";
 import RouteSection from "./RouteSection";
+import ReelLook from "./ReelLook";
 import ShareSection from "./ShareSection";
 import { SECTIONS } from "./StudioRail";
+import type { ReelInfo } from "./StudioTimeline";
 import TeamSection from "./TeamSection";
 import TripsSection from "./TripsSection";
-import { useStudio } from "./useStudio";
+import { useStudio, type StudioView } from "./useStudio";
 
 // The one closable inspector panel on the right (a bottom sheet on narrow screens).
 // Sections holding per-trip ui state (pending delete, "Copied") are keyed on `opened`,
 // so that state is dropped whenever a different trip, a new trip or the demo is opened.
+// `reel` is what the reel last reported (length, beats) for the open trip, or null; `onView`
+// switches view through the shell, which also stops whatever is playing.
 
-export default function StudioInspector({ baseUrl, userId }: { baseUrl: string; userId: string }) {
+type Props = { baseUrl: string; userId: string; reel: ReelInfo | null; onView: (v: StudioView) => void };
+
+export default function StudioInspector({ baseUrl, userId, reel, onView }: Props) {
   const section = useStudio((s) => s.section);
   const view = useStudio((s) => s.view);
   const opened = useStudio((s) => s.opened);
@@ -31,8 +37,8 @@ export default function StudioInspector({ baseUrl, userId }: { baseUrl: string; 
       </div>
       {section === "trips" && <TripsSection key={opened} />}
       {section === "route" && <RouteSection />}
-      {section === "look" && (view === "flyby" ? <FlybyLook /> : <p className="st-hint">Reel view arrives in the next step.</p>)}
-      {section === "markers" && <MarkersSection />}
+      {section === "look" && (view === "flyby" ? <FlybyLook /> : <ReelLook info={reel} />)}
+      {section === "markers" && <MarkersSection onEditOnMap={() => onView("flyby")} />}
       {section === "share" && <ShareSection key={opened} baseUrl={baseUrl} />}
       {section === "team" && <TeamSection userId={userId} />}
     </aside>

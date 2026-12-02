@@ -9,8 +9,9 @@ import { hasRoute, useStudio } from "./useStudio";
 
 const TYPES = Object.keys(TRIP_POI) as TripPoiType[];
 
-export default function MarkersSection() {
+export default function MarkersSection({ onEditOnMap }: { onEditOnMap: () => void }) {
   const draft = useStudio((s) => s.draft);
+  const view = useStudio((s) => s.view);
   const addMode = useStudio((s) => s.addMode);
   const selected = useStudio((s) => s.selectedMarker);
   const { patchMarker, removeMarker, selectMarker } = useStudio.getState();
@@ -18,9 +19,15 @@ export default function MarkersSection() {
   if (!draft || !hasRoute(draft)) return <p className="st-hint">Upload a route first, then drop markers on it.</p>;
 
   return (<>
-    <p className="st-hint">Drag a pin on the map to move it.</p>
-    <button type="button" className={"st-btn" + (addMode ? " is-primary" : "")} aria-pressed={addMode}
-      onClick={() => useStudio.setState({ addMode: !addMode })}>{addMode ? "Click the map…" : "+ Add marker"}</button>
+    {view === "reel" ? (<>
+      {/* The reel's map is a film, not an editor: markers are placed and dragged on the Fly-by map. */}
+      <p className="st-hint">Markers are placed on the Fly-by map.</p>
+      <button type="button" className="st-btn" onClick={onEditOnMap}>Edit on map</button>
+    </>) : (<>
+      <p className="st-hint">Drag a pin on the map to move it.</p>
+      <button type="button" className={"st-btn" + (addMode ? " is-primary" : "")} aria-pressed={addMode}
+        onClick={() => useStudio.setState({ addMode: !addMode })}>{addMode ? "Click the map…" : "+ Add marker"}</button>
+    </>)}
 
     <ul className="st-list">
       {draft.markers.map((m, i) => {

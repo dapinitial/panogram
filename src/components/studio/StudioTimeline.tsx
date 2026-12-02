@@ -1,0 +1,117 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { Playhead } from "@/lib/reel/playhead";
+import { LONG_REEL_S } from "@/lib/reel/timeline";
+import type { Timeline } from "@/lib/reel/types";
+import { track } from "@/lib/telemetry";
+import { useStudio } from "./useStudio";
+
+// The Reel view's bottom bar (ported from the mockup's .sm-timeline): play / pause, the time,
+// and a track that scrubs by pointer and by ← → with a tick per beat and the phases below.
+// The playhead lives outside React; this bar follows it by subscription, so nothing here
+// re-renders while the reel plays.
+
+export type ReelInfo = { totalS: number; beats: Timeline["beats"]; phases: Timeline["phases"] };
+type TimedBeat = ReelInfo["beats"][number];
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const clock = (s: number) => { const w = Math.floor(s); return `${Math.floor(w / 60)}:${String(w % 60).padStart(2, "0")}`; };
+// Automatic captions carry their figure after " · "; the tick's label keeps the words only.
+const short = (b: TimedBeat) => (b.auto ? b.text.split(" · ")[0] : b.text);
+// Safety rail (protocol 9): a beat from a safety-critical marker always says so.
+const named = (b: TimedBeat) => short(b) + (b.unverified ? " · unverified" : "");
+// Caption words above the track, without piling up: one closer than a seventh of the reel to the last
+// shown keeps only its tick (and its title). Unverified notes always show their words.
+function spaced(beats: TimedBeat[], totalS: number): TimedBeat[] {
+  let last = -Infinity;
+  return beats.filter((b) => b.kind === "caption").sort((a, b) => a.t - b.t).filter((b) => {
+    if (b.t - last < totalS * 0.14 && !b.unverified) return false;
+    last = b.t;
+    return true;
+  });
+}
+
+export default function StudioTimeline({ info, playhead, disabled }: { info: ReelInfo; playhead: Playhead; disabled?: boolean }) {
+  const playing = useStudio((s) => s.playing);
+  const { setPlaying, selectMarker } = useStudio.getState();
+  const head = useRef<HTMLDivElement>(null), done = useRef<HTMLDivElement>(null);
+  const time = useRef<HTMLSpanElement>(null), lane = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const { totalS, beats, phases } = info;
+
+  // Follow the playhead (aria-valuenow too: React renders it once as 0 and never rewrites it), and stop "playing" on the last frame: the reel parks there without
+  // calling onEnded when a scrub lands exactly on the end, so the button must not stay on Pause.
+  useEffect(() => {
+    const show = (t: number) => {
+      const pct = `${(clamp(t, 0, totalS) / totalS) * 100}%`;
+      if (head.current) head.current.style.left = pct;
+      if (done.current) done.current.style.width = pct;
+      if (time.current) time.current.textContent = clock(t);
+      lane.current?.setAttribute("aria-valuenow", String(Math.round(t)));
+      lane.current?.setAttribute("aria-valuetext", `${clock(t)} of ${clock(totalS)}`);
+      if (t >= totalS && useStudio.getState().playing) setPlaying(false);
+    };
+    show(playhead.now());
+    return playhead.subscribe(show);
+  }, [playhead, totalS, setPlaying]);
+
+  const seek = (t: number) => playhead.seek(clamp(t, 0, totalS));
+  const scrubTo = (clientX: number) => {
+    const r = lane.current?.getBoundingClientRect();
+    if (r && r.width > 0) seek(((clientX - r.left) / r.width) * totalS);
+  };
+  const toggle = () => {
+    if (playing) { setPlaying(false); return; }
+    if (playhead.now() >= totalS) playhead.seek(0); // play from the last frame starts over
+    setPlaying(true);
+    track("reel_play", { props: { surface: "studio" } });
+  };
+  const jump = (b: TimedBeat) => {
+    seek(b.t + 0.6);
+    if (b.markerIndex !== undefined) selectMarker(b.markerIndex);
+  };
+  const at = (t: number) => ({ left: `${(clamp(t, 0, totalS) / totalS) * 100}%` });
+  const long = totalS > LONG_REEL_S;
+
+  return (
+    <footer className="st-timeline st-glass" aria-label="Reel timeline">
+      <button type="button" className="st-tl-play" onClick={toggle} disabled={disabled}
+        aria-label={playing ? "Pause the reel" : "Play the reel"} title={disabled ? "Choose the kind of day first" : undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">{playing ? <path d="M8 5v14 M16 5v14" /> : <path d="M8 5l11 7-11 7z" />}</svg>
+      </button>
+      <div className="st-tl-time">
+        <span ref={time}>0:00</span>
+        <small className={long ? "is-long" : undefined} title={long ? "Longer than 90 seconds" : undefined}>{clock(totalS)}</small>
+      </div>
+      <div className="st-tl-lane">
+        <div className="st-tl-caps" aria-hidden="true">
+          {spaced(beats, totalS).map((b) => (
+            <span key={b.id} style={at(b.t)} className={b.unverified ? "is-unverified" : undefined}>{named(b)}</span>
+          ))}
+        </div>
+        <div className="st-tl-track" ref={lane} role="slider" tabIndex={0} aria-label="Scrub the reel"
+          aria-valuemin={0} aria-valuemax={Math.round(totalS)} aria-valuenow={0}
+          onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); scrubTo(e.clientX); }}
+          onPointerMove={(e) => { if (dragging.current) scrubTo(e.clientX); }}
+          onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            seek(playhead.now() + (e.key === "ArrowRight" ? 1 : -1));
+          }}>
+          <div className="st-tl-done" ref={done} />
+          {beats.map((b) => (
+            <button key={b.id} type="button" style={at(b.t)} title={named(b)} aria-label={`${named(b)}, ${clock(b.t)}`}
+              className={`st-tick is-${b.kind}${b.unverified ? " is-unverified" : ""}`}
+              onPointerDown={(e) => e.stopPropagation()} onClick={() => jump(b)} />
+          ))}
+          <div className="st-tl-head" ref={head} />
+        </div>
+        <div className="st-tl-phases" aria-hidden="true">
+          {phases.map((p) => <span key={p.label} style={at(p.t)}>{p.label}</span>)}
+        </div>
+      </div>
+    </footer>
+  );
+}

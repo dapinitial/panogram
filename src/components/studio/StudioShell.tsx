@@ -1,16 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import TripGlobe from "@/components/TripGlobe";
+import { createPlayhead } from "@/lib/reel/playhead";
+import { buildTrack } from "@/lib/reel/track";
+import { REEL_DEFAULTS } from "@/lib/reel/types";
+import { track } from "@/lib/telemetry";
 import { useIdleReveal } from "@/lib/use-idle-reveal";
+import ReelStage from "./ReelStage";
 import StudioInspector from "./StudioInspector";
 import StudioRail from "./StudioRail";
+import StudioTimeline, { type ReelInfo } from "./StudioTimeline";
 import StudioTopBar from "./StudioTopBar";
-import { hasRoute, useStudio, type StudioView } from "./useStudio";
+import { hasRoute, needsStory, useStudio, type StudioView } from "./useStudio";
 import { useStudioActions } from "./useStudioActions";
 
 // The Studio: the trip's map full-bleed behind floating glass panels (top bar, icon
 // rail, one inspector, bottom bar). State lives in useStudio; network calls in useStudioActions.
+// Reel view: the 9:16 reel over the dimmed map (ReelStage) and its timeline. The store's
+// `playing` is the flight in Fly-by and the reel in Reel; switching view stops either.
 //
 // Guards kept from the old Studio: unsaved-changes prompt before switching trip,
 // `beforeunload` while dirty, a global error toast, LIVE warnings before delete and
@@ -27,6 +35,7 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const addMode = useStudio((s) => s.addMode);
   const pendingNav = useStudio((s) => s.pendingNav);
   const section = useStudio((s) => s.section);
+  const opened = useStudio((s) => s.opened);
   const { setError, setPlaying, setView, addMarker, patchMarker, confirmNav, cancelNav, openSection } = useStudio.getState();
   const { refresh, refreshEditors } = useStudioActions();
   // The fly-by is driven by tokens TripGlobe watches: each bump starts (or stops) one flight.
@@ -34,6 +43,15 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   const [stopToken, setStopToken] = useState(0);
   // Rail and inspector step back while a flight plays; pointer movement, a key, focus or Stop brings them back.
   const { revealed, wake, bind } = useIdleReveal(!playing, 2600);
+  // The reel's clock: one per Studio, outside React. The reel and the timeline move it.
+  const [playhead] = useState(createPlayhead);
+  // What the reel last reported (length, beats, phases), tagged with the trip it came from.
+  const [ready, setReady] = useState<{ opened: number; info: ReelInfo } | null>(null);
+  const route = draft?.route;
+  const span = draft?.fly.reel?.span ?? REEL_DEFAULTS.span;
+  // The same test the reel makes (buildTrack), so the timeline only shows for a route it can film.
+  const usable = useMemo(() => !!route && route.some((seg) => seg.length > 1) && buildTrack(route, span) !== null, [route, span]);
+  const reelInfo = usable && ready?.opened === opened ? ready.info : null;
 
   useEffect(() => { refresh(); refreshEditors(); }, [refresh, refreshEditors]);
 
@@ -45,18 +63,40 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
     return () => window.removeEventListener("beforeunload", h);
   }, [dirty]);
 
+  // A different trip starts its reel from the beginning.
+  useEffect(() => { playhead.seek(0); }, [opened, playhead]);
+
+  // Called again whenever the reel's timeline is rebuilt (a setting or marker changed).
+  const onReelReady = useCallback((info: ReelInfo) => {
+    const st = useStudio.getState();
+    setReady({ opened: st.opened, info });
+    // A change that shortens the reel can leave the playhead past its new end: park on the last frame,
+    // and stop, since the reel waits there without calling onEnded.
+    if (playhead.now() > info.totalS) playhead.seek(info.totalS);
+    if (st.playing && st.view === "reel" && playhead.now() >= info.totalS) st.setPlaying(false);
+  }, [playhead]);
+  const onReelEnded = useCallback(() => setPlaying(false), [setPlaying]);
+  // Picking the kind of day plays the reel from the start.
+  const playFromStart = () => { playhead.seek(0); setPlaying(true); track("reel_play", { props: { surface: "studio" } }); };
+
   const stop = () => setStopToken((n) => n + 1);
-  // The reel has no fly-by controls, so leaving Fly-by ends a running flight.
-  const changeView = (v: StudioView) => { if (v !== "flyby" && playing) stop(); setView(v); };
+  // Leaving a view ends what it was playing (the flight or the reel) and any marker placing.
+  const changeView = (v: StudioView) => {
+    if (v === view) return;
+    if (playing) { if (view === "flyby") stop(); setPlaying(false); }
+    useStudio.setState({ addMode: false });
+    setView(v);
+    track("trip_view_switch", { props: { view: v } });
+  };
 
   const routed = hasRoute(draft);
   return (
-    <div className={"st" + (playing && !revealed ? " is-quiet" : "")} data-panel={section ? "open" : "closed"}
+    <div className={"st" + (playing && !revealed ? " is-quiet" : "")} data-panel={section ? "open" : "closed"} data-view={view}
       {...bind} onKeyDown={wake} onFocus={wake}>
       <div className="st-stage">
         {draft && routed ? (
           <TripGlobe route={draft.route} markers={draft.markers} color={draft.color} fly={draft.fly}
-            playToken={playToken} stopToken={stopToken} editable addMode={addMode}
+            playToken={playToken} stopToken={stopToken} editable addMode={addMode && view === "flyby"}
             onAddMarker={(ll) => addMarker({ lat: ll.lat, lng: ll.lng, label: "New marker", poiType: "other" })}
             onMoveMarker={(i, ll) => patchMarker(i, { lat: ll.lat, lng: ll.lng })} onFlyingChange={setPlaying} />
         ) : (
@@ -66,6 +106,11 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
           </div>
         )}
       </div>
+
+      {view === "reel" && draft && routed && (
+        <ReelStage draft={draft} usable={usable} playhead={playhead} playing={playing}
+          onReady={onReelReady} onEnded={onReelEnded} onStoryChosen={playFromStart} />
+      )}
 
       <StudioTopBar onView={changeView} />
 
@@ -88,10 +133,10 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
       )}
 
       <StudioRail />
-      <StudioInspector baseUrl={baseUrl} userId={userId} />
+      <StudioInspector baseUrl={baseUrl} userId={userId} reel={reelInfo} onView={changeView} />
 
       {view === "reel" ? (
-        <div className="st-reel-soon st-glass" role="status">Reel view arrives in the next step</div>
+        draft && reelInfo && <StudioTimeline info={reelInfo} playhead={playhead} disabled={needsStory(draft)} />
       ) : draft && (
         <footer className="st-bottom st-glass">
           {playing

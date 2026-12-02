@@ -1514,12 +1514,55 @@ a.who:hover .handle { color: var(--ink); }
 .st-toast { justify-content: space-between; border-color: rgba(255, 122, 122, 0.45); color: #ffb0b0; }
 .st .st-toast button { width: 28px; height: 28px; border-radius: 9px; }
 
-/* Bottom bar (Fly-by) and the Reel placeholder */
+/* Bottom bar (Fly-by) */
 .st-bottom { left: 50%; bottom: 14px; transform: translateX(-50%); height: 64px; border-radius: 32px; display: flex; align-items: center; gap: 18px; padding: 0 24px 0 10px; }
 .st .st-play { height: 44px; padding: 0 20px; border-radius: 22px; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--st-line); font: 700 13px var(--font-d); white-space: nowrap; }
 .st .st-play.is-go { background: var(--st-acc); border-color: var(--st-acc); color: var(--st-acc-ink); }
 .st-figures { font: 500 13px var(--font-m); color: #57eaff; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.st-reel-soon { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 28px; border-radius: 24px; font: 600 15px var(--font-d); color: var(--st-dim); }
+
+/* Reel view: the fly-by map dims behind the 9:16 film, which sits between the top bar and the timeline. */
+.st[data-view="reel"] .st-stage > :not(.st-empty) { pointer-events: none; filter: brightness(0.38) saturate(0.6); }
+.st[data-view="reel"] .st-inspector { bottom: 138px; }
+.st-reel-stage { position: absolute; inset: 86px 14px 138px; z-index: 60; display: grid; place-items: center; container-type: size; pointer-events: none; }
+.st-reel-frame { position: relative; height: min(100cqh, 100cqw * 16 / 9); aspect-ratio: 9 / 16; border-radius: 26px; overflow: hidden; pointer-events: auto; background: #02030a;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 40px 90px -24px rgba(0, 0, 0, 0.9), 0 0 120px -30px rgba(120, 140, 255, 0.35); }
+.st-reel-why { display: grid; place-items: center; height: 100%; margin: 0; padding: 28px; text-align: center; color: var(--st-dim); font: 500 14px/1.55 var(--font-b); }
+/* The story prompt covers the film until the kind of day is chosen. */
+.st-story { position: absolute; inset: 0; z-index: 10; display: grid; align-content: center; gap: 12px; padding: 28px; text-align: center; background: rgba(4, 5, 11, 0.82);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.st-story h2 { margin: 0 0 6px; font: 600 20px/1.25 var(--font-d); letter-spacing: -0.01em; }
+.st .st-story-pick { display: grid; gap: 4px; padding: 14px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--st-line); text-align: left; transition: background 0.2s, border-color 0.2s; }
+.st .st-story-pick:hover { background: rgba(200, 255, 92, 0.1); border-color: var(--st-acc); }
+.st-story-pick b { font: 600 15px var(--font-d); }
+.st-story-pick span { font: 400 12.5px var(--font-b); color: var(--st-dim); }
+.st .st-story-alt { justify-self: center; padding: 6px; font: 500 12.5px var(--font-b); color: var(--st-dim); text-decoration: underline; text-underline-offset: 3px; }
+.st .st-story-alt:hover { color: var(--st-ink); }
+.st-select { width: 100%; height: 40px; padding: 0 12px; border-radius: 14px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--st-line); color: var(--st-ink); font: 500 14px var(--font-b); }
+
+/* Reel timeline (StudioTimeline.tsx), ported from the mockup's .sm-timeline. It stays while the reel plays. */
+.st-timeline { left: 50%; bottom: 14px; transform: translateX(-50%); width: min(1180px, calc(100% - 28px)); height: 110px; border-radius: 30px; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 0 30px 0 14px; }
+.st .st-tl-play { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: var(--st-acc); color: var(--st-acc-ink); }
+.st-tl-play svg { width: 22px; height: 22px; fill: currentColor; stroke-width: 2.4; }
+.st-tl-time { display: grid; gap: 2px; min-width: 46px; font-variant-numeric: tabular-nums; }
+.st-tl-time span { font: 500 22px/1 var(--font-d); }
+.st-tl-time small { font: 500 11px var(--font-m); color: var(--st-faint); }
+.st-tl-time small.is-long { color: var(--st-amber); }
+.st-tl-lane { position: relative; display: grid; grid-template-rows: 22px 26px 18px; align-items: center; }
+.st-tl-caps, .st-tl-phases { position: relative; height: 100%; }
+.st-tl-caps span { position: absolute; bottom: 4px; transform: translateX(-50%); white-space: nowrap; font: 600 11px var(--font-b); color: var(--st-ink); }
+/* Safety rail (protocol 9): a note from a safety-critical marker is amber, dashed and says "unverified". */
+.st-tl-caps span.is-unverified { color: var(--st-amber); text-decoration: underline dashed var(--st-amber); text-underline-offset: 3px; }
+.st-tl-phases span { position: absolute; top: 3px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.25); white-space: nowrap; font: 600 9px var(--font-m); letter-spacing: 0.16em; text-transform: uppercase; color: var(--st-faint); }
+.st-tl-track { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); cursor: pointer; touch-action: none; }
+.st-tl-track:focus-visible { outline: 2px solid var(--st-acc); outline-offset: 4px; }
+.st-tl-done { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 5px; background: linear-gradient(90deg, rgba(200, 255, 92, 0.35), var(--st-acc)); }
+.st .st-tick { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #0c0e1c; border: 2px solid var(--st-acc); transition: transform 0.15s; }
+.st .st-tick:hover { transform: scale(1.5); }
+.st .st-tick.is-milestone { width: 2px; height: 18px; margin: -9px 0 0 -1px; border: 0; border-radius: 1px; background: rgba(255, 255, 255, 0.6); }
+.st .st-tick.is-photo { width: 16px; height: 12px; margin: -6px 0 0 -8px; border-radius: 3px; border: 0; background: #f6f3ea; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.st .st-tick.is-unverified { border: 1.5px dashed var(--st-amber); background: rgba(255, 179, 71, 0.2); }
+.st-tl-head { position: absolute; top: -9px; bottom: -9px; left: 0; width: 2px; margin-left: -1px; background: #fff; border-radius: 1px; pointer-events: none; box-shadow: 0 0 10px rgba(255, 255, 255, 0.7); }
+.st-tl-head::before { content: ""; position: absolute; top: -5px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
 
 /* A flight is playing and the pointer rests: the rail and inspector step back. */
 .st.is-quiet .st-rail { opacity: 0; transform: translateY(-50%) translateX(-12px); pointer-events: none; }
@@ -1538,6 +1581,11 @@ a.who:hover .handle { color: var(--ink); }
   .st-inspector { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 46vh; border-radius: 24px 24px 20px 20px; }
   .st-rail { top: auto; left: 50%; bottom: calc(46vh + 18px); transform: translateX(-50%); width: auto; display: flex; padding: 6px; }
   .st-bottom { bottom: auto; top: 76px; height: 52px; padding: 0 16px 0 6px; }
+  .st-timeline { bottom: auto; top: 76px; width: calc(100% - 16px); height: 96px; gap: 10px; padding: 0 18px 0 8px; }
+  .st .st-tl-play { width: 44px; height: 44px; }
+  .st-tl-time span { font-size: 18px; }
+  .st-reel-stage { inset: 182px 8px 82px; }
+  .st[data-view="reel"] .st-inspector { bottom: 8px; }
   .st .st-play { height: 40px; }
   .st-alerts { top: 136px; }
   .st.is-quiet .st-rail { transform: translateX(-50%) translateY(12px); }

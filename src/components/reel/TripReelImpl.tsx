@@ -37,6 +37,9 @@ export default function TripReelImpl(props: TripReelProps) {
   const playing = mode === "studio" ? !!props.playing : mode === "embed" && selfPlaying;
   const [covered, setCovered] = useState(mode !== "export"); // lifts once the first frame's tiles are in
   const [loadedMap, setLoadedMap] = useState<mapboxgl.Map | null>(null);
+  // The map that is alive now. When a new route rebuilds the map, effects below still see the
+  // removed map in `loadedMap` for one commit; touching it then throws, so they check this first.
+  const liveMap = useRef<mapboxgl.Map | null>(null);
   const [err, setErr] = useState("");
 
   const box = useRef<HTMLDivElement>(null), frameEl = useRef<HTMLDivElement>(null);
@@ -139,6 +142,7 @@ export default function TripReelImpl(props: TripReelProps) {
     };
     const loaded = new Promise<void>((res) => map.on("load", () => {
       ready = true;
+      liveMap.current = map;
       setLoadedMap(map);
       // Reduced motion: the embed waits on the title frame for a tap on Play.
       if (mode === "embed" && reduced) playheadRef.current.seek(timelineRef.current?.phases.find((p) => p.label === "Title")?.t ?? 0);
@@ -170,7 +174,7 @@ export default function TripReelImpl(props: TripReelProps) {
       dead = true; cancelAnimationFrame(raf);
       peaks.remove(); beatPins.current?.remove(); beatPins.current = null;
       if (exportMode) delete w.__reel;
-      setLoadedMap(null);
+      liveMap.current = null; setLoadedMap(null);
       if (!exportMode) setCovered(true); // a rebuilt map lifts its own cover again
       map.remove();
     };
@@ -178,15 +182,15 @@ export default function TripReelImpl(props: TripReelProps) {
 
   // Pins follow the beats, which change with every Studio edit.
   useEffect(() => {
-    if (!loadedMap || !timeline) return;
+    if (!loadedMap || loadedMap !== liveMap.current || !timeline) return;
     const pins = createBeatPins(loadedMap, timeline.beats);
     beatPins.current = pins; dirty.current = true;
     return () => { pins.remove(); if (beatPins.current === pins) beatPins.current = null; };
   }, [loadedMap, timeline]);
 
   // Not gated on isStyleLoaded(): that is false whenever a source is mid-update, all through playback.
-  useEffect(() => { if (loadedMap) setWeather(loadedMap, config.weather); }, [loadedMap, config.weather]);
-  useEffect(() => { if (loadedMap) { setRouteColor(loadedMap, color); dirty.current = true; } }, [loadedMap, color]);
+  useEffect(() => { if (loadedMap && loadedMap === liveMap.current) setWeather(loadedMap, config.weather); }, [loadedMap, config.weather]);
+  useEffect(() => { if (loadedMap && loadedMap === liveMap.current) { setRouteColor(loadedMap, color); dirty.current = true; } }, [loadedMap, color]);
 
   if (!track || !timeline) return <div className="reel reel-unavailable"><p>This route has no elevation data, so it can&apos;t play as a reel.</p></div>;
   if (!TOKEN) return <div className="reel"><p className="reel-note">3D needs a Mapbox key (NEXT_PUBLIC_MAPBOX_TOKEN).</p></div>;
