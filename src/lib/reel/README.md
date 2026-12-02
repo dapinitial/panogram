@@ -3,7 +3,9 @@
 A reel is a short vertical film of a trip: the map flies in to a title, drops to the trailhead,
 follows the route up to its high point with the trip's markers, captions and photos along the way,
 and holds on the top. This folder is the pure half of it: plain functions with no map, no DOM and
-no React, each tested by the `*.test.ts` file beside it (`npm test`). The drawing half lives in
+no React, tested by the `*.test.ts` files beside them (`npm test`): every file has its own test
+except `types.ts` (types and defaults), `fixtures.ts` (test data) and `camera.ts` (checked through
+`timeline.test.ts`). The drawing half lives in
 `src/components/reel/`; the Studio's controls for it in `src/components/studio/`.
 
 ## How data flows
@@ -27,7 +29,10 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
    `src/lib/sun.ts` when a date and both times are entered) and the camera (`camera.ts`). It returns
    the length, the beats with their times (the Studio's timeline ticks) and `frame(t)`.
 4. **frame** (`ReelFrame` in `types.ts`): everything on screen at second `t`. It is the one hand-over
-   between the two halves: the renderer takes a `ReelFrame` and nothing else.
+   between the two halves: everything the film shows about the trip reaches the renderer in a
+   `ReelFrame`. Two things come from elsewhere: the deployment's logo (`BRAND` in `src/lib/brand.ts`)
+   and the named peaks on the horizon (fetched from `/api/peaks`, see rule 3); their fade still
+   follows the frame.
 5. **renderer** (`src/components/reel/`): `TripReelImpl.tsx` picks which `t` to show (from the
    Studio's `playhead.ts`, or its own clock in the embed) and passes the frame to `reel-map.ts` (map,
    sky, route, lamps), `ReelPins.ts` (labels on the terrain, placed by `pin-place.ts`) and
@@ -56,7 +61,8 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
 
 1. **Everything is a function of time.** What is on screen at second `t` comes from `frame(t)` and
    nothing else: no animation timers, no CSS animations that run on their own, no state carried from
-   the previous frame (the loading cover's bar is the one exception: it is not part of the film).
+   the previous frame. Two small exceptions: the loading cover's bar (not part of the film) and a
+   0.15 s opacity transition on terrain labels (`.reel-pin`), which softens their fades in playback.
    Playing, scrubbing and frame-by-frame export then always agree.
 2. **The safety rail** (`CLAUDE.md` protocol 9). A marker whose type is safety-critical
    (`safetyCritical` in `src/lib/trip-poi.ts`) is flagged `unverified` on all its beats. Its label
@@ -68,5 +74,11 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
    or sunrise unless the editor chose the Alpine start story (or the real day says so); "Summit" only
    when a Summit marker sits within 150 m of the high point, otherwise "High point"; no share of the
    climb or steepest stretch for a route whose elevation cannot prove them. When in doubt, show less.
+   **The one exception:** up to four named peaks near the horizon at the top (over 3,000 m, more than
+   2.5 km from the high point), names only, from OpenStreetMap through `/api/peaks`. They are map data
+   about the landscape, not a statement about the trip or the route, and never safety-critical. They
+   must never grow into a fetched claim about the route, conditions, difficulty or anything a life
+   hangs from. To remove them: `createPeakPins` in `src/components/reel/ReelPins.ts` and its call in
+   `src/components/reel/TripReelImpl.tsx`.
 
 When you change something here, add or change the test first: the tests are the specification.

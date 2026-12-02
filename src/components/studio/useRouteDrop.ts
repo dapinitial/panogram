@@ -12,9 +12,13 @@ import { useEffect, useRef, useState } from "react";
 //   the drop is left to that zone.
 // - Dragover and drop are always prevented here, so a dropped file never makes the browser
 //   navigate away to it; except text dragged into a text field, which keeps its normal drop.
-// - The target hides on leaving the window, on Escape, on drop, and when dragover goes quiet
-//   (browsers repeat it while a drag is over the page), so the page is never left dimmed.
+// - Shown while dragenter / dragover keep coming. A dragleave only arms a short hide that the next
+//   dragover cancels (moving between elements fires leave then enter), so the target holds steady
+//   and goes once the drag has really left the window. Escape, drop and blur hide it at once, and
+//   if dragover goes quiet (browsers repeat it while a drag is over the page) it hides too, so the
+//   page is never left dimmed.
 
+const LEAVE_MS = 150;
 const QUIET_MS = 1000;
 
 const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
@@ -27,18 +31,22 @@ export function useRouteDrop(onDrop: (files: File[]) => void): boolean {
 
   useEffect(() => {
     let fromPage = false; // the drag began in this document
-    let depth = 0;        // dragenter minus dragleave: 0 means the drag left the window
-    let quiet = 0;
-    const hide = () => { window.clearTimeout(quiet); depth = 0; setOver(false); };
-    const show = () => { window.clearTimeout(quiet); quiet = window.setTimeout(hide, QUIET_MS); setOver(true); };
+    let timer = 0;
+    const hide = () => { window.clearTimeout(timer); setOver(false); };
+    const hideSoon = (ms: number) => { window.clearTimeout(timer); timer = window.setTimeout(hide, ms); };
+    const show = () => { hideSoon(QUIET_MS); setOver(true); };
     const ours = (e: DragEvent) => !fromPage && hasFiles(e);
     const prevent = (e: DragEvent) => { if (hasFiles(e) || !isTextField(e.target)) e.preventDefault(); };
 
     const onStart = () => { fromPage = true; };
     const onEnd = () => { fromPage = false; hide(); };
+    // Capture phase: a zone that stops the drop's propagation (a photo moved onto a marker row) or
+    // unmounts the dragged thumbnail before its dragend bubbles must not leave `fromPage` stuck on,
+    // or the next drag from the desktop would show no target.
+    const onDropCapture = () => { queueMicrotask(() => { fromPage = false; }); };
+    const onBlur = () => { fromPage = false; hide(); };
     const onEnter = (e: DragEvent) => {
       if (!ours(e)) return;
-      depth++;
       e.preventDefault();
       show();
     };
@@ -49,11 +57,7 @@ export function useRouteDrop(onDrop: (files: File[]) => void): boolean {
       if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
       show();
     };
-    const onLeave = (e: DragEvent) => {
-      if (!ours(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) hide();
-    };
+    const onLeave = (e: DragEvent) => { if (ours(e)) hideSoon(LEAVE_MS); };
     const onDropEvent = (e: DragEvent) => {
       const taken = e.defaultPrevented;
       prevent(e);
@@ -67,10 +71,16 @@ export function useRouteDrop(onDrop: (files: File[]) => void): boolean {
 
     const on: [string, EventListener][] = [
       ["dragstart", onStart], ["dragend", onEnd], ["dragenter", onEnter as EventListener], ["dragover", onOver as EventListener],
-      ["dragleave", onLeave as EventListener], ["drop", onDropEvent as EventListener], ["keydown", onKey as EventListener], ["blur", hide],
+      ["dragleave", onLeave as EventListener], ["drop", onDropEvent as EventListener], ["keydown", onKey as EventListener], ["blur", onBlur],
     ];
+    const capture: [string, EventListener][] = [["drop", onDropCapture], ["dragend", onEnd]];
     for (const [type, fn] of on) window.addEventListener(type, fn);
-    return () => { for (const [type, fn] of on) window.removeEventListener(type, fn); window.clearTimeout(quiet); };
+    for (const [type, fn] of capture) window.addEventListener(type, fn, true);
+    return () => {
+      for (const [type, fn] of on) window.removeEventListener(type, fn);
+      for (const [type, fn] of capture) window.removeEventListener(type, fn, true);
+      window.clearTimeout(timer);
+    };
   }, []);
 
   return over;

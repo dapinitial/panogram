@@ -10,6 +10,17 @@ describe("what a drop on the Studio does", () => {
     }
   });
 
+  it("takes a route by its content type when its name has no extension", () => {
+    for (const type of ["application/gpx+xml", "application/geo+json", "application/json"]) {
+      expect(planDrop([file("Morning climb", type)])).toEqual({ route: file("Morning climb", type), leftOut: 0 });
+    }
+  });
+
+  it("goes by a name's own extension first: a known non-route extension is not rescued by its type", () => {
+    expect(planDrop([file("notes.txt", "application/json")])).toEqual({ refuse: DROP_TEXT.other });
+    expect(planDrop([file("Morning climb", "text/plain")])).toEqual({ refuse: DROP_TEXT.other });
+  });
+
   it("sends photos to the Markers panel, by type or by extension", () => {
     expect(planDrop([file("summit.jpg", "image/jpeg")])).toEqual({ refuse: DROP_TEXT.photos });
     expect(planDrop([file("IMG_0001.HEIC")])).toEqual({ refuse: DROP_TEXT.photos });

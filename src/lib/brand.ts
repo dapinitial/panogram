@@ -18,3 +18,13 @@ export function studioMark(brand: { name: string; logoUrl: string }, logoFailed 
   const src = brand.logoUrl.trim();
   return { logo: src && !logoFailed ? { src, alt: brand.name.trim() } : null, word: "Studio" };
 }
+
+/**
+ * Whether a logo that finished loading before React listened had failed. A broken image is complete
+ * with no size at all; an SVG drawn from a viewBox alone can load fine with no intrinsic size, so an
+ * SVG is never judged this way (its `error` event, if any, still counts).
+ */
+export function logoFailedEarly(src: string, img: { complete: boolean; naturalWidth: number; naturalHeight: number }): boolean {
+  if (/\.svg(?:[?#]|$)/i.test(src) || /^data:image\/svg/i.test(src)) return false;
+  return img.complete && img.naturalWidth === 0 && img.naturalHeight === 0;
+}

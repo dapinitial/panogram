@@ -111,7 +111,7 @@ editing.
   `frame(t)`. Read its `README.md` before changing it. `src/components/reel/` draws a frame (`TripReel`)
 - `src/components/studio/` — the Studio (trip editor): full-bleed map, floating panels, one Zustand store
   (`useStudio`), network calls in `useStudioActions`; `photo-edit.ts` (pure photo moves),
-  `route-drop.ts` + `useRouteDrop` (drop a route anywhere). `TripStudio.tsx` is its entry point
+  `route-drop.ts` + `useRouteDrop` (drop a route anywhere). Entry point: `src/components/TripStudio.tsx`
 - `src/lib/` (trips) — `trip-poi.ts` (trip marker types, which are safety-critical), `trip-media.ts`
   (the only storage calls for trips), `pin-label.ts` (map pin words, "unverified" mark), `brand.ts`
   (the deployment's brand, from `NEXT_PUBLIC_BRAND_*`, build-time)

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BRAND, studioMark } from "@/lib/brand";
+import { BRAND, logoFailedEarly, studioMark } from "@/lib/brand";
 import { useStudio, type StudioView } from "./useStudio";
 import { useStudioActions } from "./useStudioActions";
 
@@ -24,7 +24,7 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   const mark = studioMark(BRAND, logoFailed);
   // A logo that failed before React was listening (the server-rendered page) never fires onError here.
   const logoRef = useRef<HTMLImageElement>(null);
-  useEffect(() => { const img = logoRef.current; if (img?.complete && !img.naturalWidth) setLogoFailed(true); }, []);
+  useEffect(() => { const img = logoRef.current; if (img && logoFailedEarly(img.src, img)) setLogoFailed(true); }, []);
   const switchRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
