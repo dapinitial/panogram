@@ -9,8 +9,8 @@ import { useStudio } from "./useStudio";
 
 // Look (Fly-by view): "Reel style" first (the stage then shows the film the embed plays, reel-style.ts),
 // then the fly-by's five settings, exactly as the old Studio had them, with the same defaults the fly-by
-// engine assumes when a setting is unset. While the embed plays the reel (Reel style on, a route it can film), only
-// the angle applies (the Fly-by camera's); a route it cannot film plays the fly-by, so its settings show.
+// engine assumes when a setting is unset. While the embed plays the reel (Reel style on, a route it can film, a story),
+// only the angle applies (the Fly-by camera's); otherwise the embed plays the fly-by, so its settings show.
 
 const INTROS: { id: IntroLevel; label: string }[] = [
   { id: "space", label: "Space" }, { id: "continent", label: "Continent" },

@@ -52,11 +52,16 @@ describe("styleSwitchBlocker", () => {
   });
 });
 
-// What the trip's embed plays, which is what Fly-by Look's settings change (its reel-only panel follows it).
+// What the trip's embed plays (embedView, as the embed page decides it), which is what Fly-by Look's settings
+// change: its reel-only panel follows it. The stage does not: without a story it shows the film under the prompt.
 describe("embedPlaysReel", () => {
-  it("is the reel when Reel style is on and the route can be filmed, even while markers are being placed", () => {
+  it("is the reel when Reel style is on, the route can be filmed and the reel has a story, even while markers are being placed", () => {
     expect(embedPlaysReel(trip({ defaultView: "reel", story: "day" }))).toBe(true);
-    expect(embedPlaysReel(trip({ defaultView: "reel" }))).toBe(true);
+  });
+  it("is the fly-by while the reel has no story (or real day), though the stage shows the film under the prompt", () => {
+    expect(embedPlaysReel(trip({ defaultView: "reel" }))).toBe(false);
+    expect(embedPlaysReel(trip({ defaultView: "reel", camera: "flyby" }))).toBe(false);
+    expect(stageFor("flyby", trip({ defaultView: "reel" }), false)).toBe("reel-wide");
   });
   it("is the fly-by with the switch off, or a route the reel cannot film (the embed falls back to the fly-by)", () => {
     expect(embedPlaysReel(trip())).toBe(false);

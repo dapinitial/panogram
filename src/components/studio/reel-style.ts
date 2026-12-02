@@ -2,6 +2,7 @@
 // The Studio's Fly-by view shows what the trip's embed plays: with Reel style on, the reel's film
 // filling the stage (the shape the embed's iframe has) in place of the globe.
 import type { MapRoutePoint } from "@/lib/db";
+import { embedView } from "@/lib/reel/embed-view";
 import { routeBlocker } from "@/lib/reel/ready";
 import { REEL_DEFAULTS, type ReelConfig } from "@/lib/reel/types";
 import type { StudioView } from "./useStudio";
@@ -18,13 +19,17 @@ type Trip = { route: MapRoutePoint[][]; fly: { reel?: ReelConfig } };
  */
 export function stageFor(view: StudioView, draft: Trip | null, addMode: boolean): Stage {
   if (view === "reel") return "reel-tall";
-  return embedPlaysReel(draft) && !addMode ? "reel-wide" : "globe";
+  const reel = draft?.fly.reel;
+  if (!draft || reel?.defaultView !== "reel" || addMode) return "globe";
+  return routeBlocker(draft.route, reel.span ?? REEL_DEFAULTS.span) === null ? "reel-wide" : "globe";
 }
 
-/** What the trip's embed plays: the reel with Reel style on and a route it can film; otherwise the fly-by. */
+/**
+ * What the trip's embed plays, as the embed page decides it (embedView): the reel with Reel style on, a route
+ * it can film and a story (or a real day); otherwise the fly-by. Fly-by Look's settings follow this.
+ */
 export function embedPlaysReel(draft: Trip | null): boolean {
-  const reel = draft?.fly.reel;
-  return !!draft && reel?.defaultView === "reel" && routeBlocker(draft.route, reel.span ?? REEL_DEFAULTS.span) === null;
+  return !!draft && embedView(draft, undefined) === "reel";
 }
 
 /**

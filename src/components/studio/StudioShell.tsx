@@ -116,8 +116,8 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   // Picking the kind of day plays the reel from the start.
   const playFromStart = () => { playhead.seek(0); setPlaying(true); track("reel_play", { props: { surface: "studio" } }); };
 
-  // Picking a marker in the list. In Reel view it also shows that marker's moment: a playing reel
-  // pauses there rather than fighting its own loop. In Fly-by it only selects. No reel, no seek.
+  // Picking a marker in the list. While a reel is on the stage (Reel view, or Fly-by view with Reel style on) it also
+  // shows that marker's moment: a playing reel pauses there rather than fighting its own loop. Over the globe it only selects.
   const pickMarker = (i: number) => {
     selectMarker(i);
     const b = reelOn && reelInfo ? markerBeat(reelInfo.beats, i) : undefined;
