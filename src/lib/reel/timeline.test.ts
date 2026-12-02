@@ -109,6 +109,16 @@ describe("buildTimeline", () => {
     expect(camp).not.toHaveProperty("unverified");
   });
 
+  it("keeps a safety-critical marker's photo card unverified", () => {
+    const cardOf = (poiType: TripMarker["poiType"]) => {
+      const tl = build({ autoBeats: false, summitMoment: false }, [mk(0.5, ["a", "b"], { poiType })]);
+      const b = tl.beats.find((x) => x.kind === "photo")!;
+      return tl.frame(b.t + 1).card;
+    };
+    for (const critical of ["rappel", "anchor", "crack", "meetup"] as const) expect(cardOf(critical), critical).toMatchObject({ photos: ["a", "b"], unverified: true });
+    expect(cardOf("camp")).not.toHaveProperty("unverified");
+  });
+
   it("adds empty placeholder cards only when no marker has photos", () => {
     const photos = (markers: TripMarker[]) => buildTimeline({ track, markers, config: {}, placeholderCards: true }).beats.filter((b) => b.kind === "photo").map((b) => b.photos);
     expect(photos([])).toEqual([[], []]);

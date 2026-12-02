@@ -5,6 +5,7 @@ import type { TripMarker } from "@/lib/db";
 import { track } from "@/lib/telemetry";
 import { TRIP_POI, tripPoi, type TripPoiType } from "@/lib/trip-poi";
 import { Field } from "./controls";
+import MarkerPhotos from "./MarkerPhotos";
 import { CAPTION_MAX, useStudio } from "./useStudio";
 
 // One marker in the Markers list: a head (name, type, remove) that selects it, and, while
@@ -79,6 +80,7 @@ export default function MarkerRow({ m, i, selected, offRoute, onPick }: Props) {
           {left < SHOW_LEFT_UNDER && <small className="st-count" aria-live="polite">{left} left</small>}
           {critical && <p className="st-hint" id={`st-obs-${i}`}>What you saw, not advice. It shows as unverified.</p>}
           {offRoute && <p className="st-hint st-offroute">Off the route: appears as a distant landmark near the top</p>}
+          <MarkerPhotos i={i} />
         </div>
       )}
     </li>

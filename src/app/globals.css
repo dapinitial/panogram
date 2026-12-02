@@ -1513,6 +1513,26 @@ a.who:hover .handle { color: var(--ink); }
 .st-marker[data-critical="true"][data-selected="true"] { background: rgba(255, 179, 71, 0.12); }
 .st-marker[data-critical="true"] .st-marker-pick i { background: transparent; border: 1.5px dashed var(--st-amber); width: 9px; height: 9px; }
 .st-unverified { flex: none; font: 600 10px var(--font-m); font-style: normal; letter-spacing: 0.14em; text-transform: uppercase; color: var(--st-amber); }
+/* Photos (MarkerPhotos, PhotoDrop): the drop zone, a marker's thumbnails and the Unplaced tray.
+   Thumbnails sit in fixed square boxes so the list never jumps as they load; every move also has buttons. */
+.st-drop { display: grid; gap: 6px; padding: 10px; border-radius: 16px; border: 1.5px dashed var(--st-line); background: rgba(255, 255, 255, 0.03); }
+.st-drop.is-compact { padding: 8px; }
+.st-drop.is-over { border-color: var(--st-acc); background: rgba(200, 255, 92, 0.08); }
+.st-photos { display: grid; gap: 8px; }
+.st-thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 112px)); gap: 6px; }
+.st-thumb { position: relative; display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, 0.06); cursor: grab; }
+.st-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.st-thumb-tools { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; gap: 2px; padding: 3px; background: linear-gradient(transparent, rgba(4, 5, 11, 0.85)); }
+.st .st-thumb-tools button { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: rgba(4, 5, 11, 0.7); border: 1px solid var(--st-line); color: var(--st-ink); font-size: 13px; line-height: 1; }
+.st .st-thumb-tools button:disabled { opacity: 0.3; }
+.st .st-thumb-tools button.is-remove { color: var(--st-red); margin-left: auto; }
+.st-tray { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--st-line); }
+.st-tray h3 { margin: 0; font: 600 10px var(--font-m); letter-spacing: 0.14em; text-transform: uppercase; color: var(--st-dim); }
+.st-tray h3 span { color: var(--st-ink); margin-left: 4px; }
+.st-tray-item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 8px; cursor: grab; }
+.st-tray-item select { width: 100%; height: 36px; padding: 0 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--st-line); color: var(--st-ink); font: 500 13px var(--font-b); }
+.st-tray-item option { color: var(--st-ink); background: #0c0e1c; }
+.st-marker.is-drop { border-color: var(--st-acc); background: rgba(200, 255, 92, 0.1); }
 .st-person { justify-content: space-between; padding: 8px 8px 8px 12px; font-size: 13px; }
 .st-person em { color: #57eaff; font-style: normal; font-size: 11px; }
 .st-person.is-invite span { color: var(--st-dim); }
@@ -1770,6 +1790,20 @@ a.who:hover .handle { color: var(--ink); }
 .reel-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .reel-card span { display: grid; place-items: center; width: 100%; height: 100%; background: repeating-linear-gradient(135deg, #cfd6e4 0 2cqw, #c2cadb 2cqw 4cqw); color: #3a4258; font: 600 2.3cqw var(--font-m); letter-spacing: 0.12em; text-transform: uppercase; }
 .reel-card [hidden] { display: none; }
+/* A card with several photos: dots always; arrows and a swipe only while paused (ReelOverlay). */
+.reel-card.is-steppable { pointer-events: auto; touch-action: pan-y; cursor: grab; }
+.reel-dots { position: absolute; left: 0; right: 0; bottom: 3cqw; display: flex; justify-content: center; gap: 1.2cqw; pointer-events: none; }
+.reel-dots i { width: 1.5cqw; height: 1.5cqw; border-radius: 50%; background: rgba(255, 255, 255, 0.55); box-shadow: 0 0 0 0.25cqw rgba(2, 4, 16, 0.35); }
+.reel-dots i.is-on { background: var(--reel-accent); }
+.reel .reel-card-step { position: absolute; top: 50%; width: 8cqw; height: 8cqw; margin-top: -4cqw; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(5, 6, 10, 0.7); color: #fff; font: 600 4.4cqw/1 var(--font-m); cursor: pointer; pointer-events: auto; }
+.reel .reel-card-step.is-prev { left: -4cqw; }
+.reel .reel-card-step.is-next { right: -4cqw; }
+.reel .reel-card-step[hidden] { display: none; }
+.reel .reel-card-step:focus-visible { outline: 2px solid var(--reel-accent); outline-offset: 2px; }
+/* Safety rail (protocol 9): photos of a safety-critical marker are framed dashed amber and say "unverified", whole, above the print. */
+.reel-card.is-unverified { outline: 0.6cqw dashed #ffcd64; outline-offset: 0.5cqw; }
+.reel-card-mark { display: none; position: absolute; left: 1.3cqw; bottom: calc(100% + 1.6cqw); padding: 0.5cqw 1.4cqw; border: 0.3cqw dashed #ffcd64; border-radius: 1cqw; background: rgba(5, 6, 10, 0.82); color: #ffcd64; font: 600 2.3cqw var(--font-m); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; }
+.reel-card.is-unverified .reel-card-mark { display: block; }
 .reel-pin { display: flex; align-items: center; gap: 6px; color: #fff; font: 600 11px var(--font-m); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 8px rgba(2, 4, 16, 0.85); pointer-events: none; transition: opacity 0.15s linear; }
 .reel-pin i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(5, 6, 10, 0.35); flex: none; }
 /* A label that would cross the frame's edge sits on the other side of its dot (ReelPins + lib/reel/pin-place):

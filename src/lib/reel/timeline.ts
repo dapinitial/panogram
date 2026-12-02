@@ -73,7 +73,7 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
   const cardBeats = beats.filter((b) => b.kind === "photo" && !atSummit(b));
 
   // ── Time: phases, and the climb's pace with the holds its photo cards need.
-  const { pacing, cards } = scheduleCards(TIMING.climb, cardBeats.map((b) => ({ p: b.p, photos: b.photos ?? [] })), TIMING.photoHold);
+  const { pacing, cards } = scheduleCards(TIMING.climb, cardBeats.map((b) => ({ p: b.p, photos: b.photos ?? [], unverified: b.unverified })), TIMING.photoHold);
   const level = config.opening ?? REEL_DEFAULTS.opening;
   const openS = TIMING.opening[level] ?? 0;
   const titleAt = openS, descentAt = titleAt + TIMING.title, climbAt = descentAt + TIMING.descent;

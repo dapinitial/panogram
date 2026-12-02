@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Trip } from "@/lib/db";
 import { rampRoute } from "@/lib/reel/fixtures";
+import { buildTrack, pointAt } from "@/lib/reel/track";
 import { CAPTION_MAX, needsStory, reelOf, useStudio } from "./useStudio";
 
 const s = () => useStudio.getState();
@@ -110,5 +111,59 @@ describe("useStudio", () => {
   it("keeps the team list across trip switches", () => {
     s().setTeam([{ id: "u", handle: "me", isAdmin: false }], ["a@b.c"]); s().newTrip();
     expect(s().editors).toHaveLength(1); expect(s().invites).toEqual(["a@b.c"]);
+  });
+});
+
+describe("useStudio photos", () => {
+  beforeEach(() => useStudio.setState(useStudio.getInitialState()));
+  const t = buildTrack(rampRoute(), "full")!;
+  const at = (p: number, url: string) => { const q = pointAt(t, p * t.totalM); return { url, lat: q.lat, lng: q.lng }; };
+  const trip = (id: string) => ({ id, slug: id, title: id, region: "", route: rampRoute(), markers: [], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: false, fly: {}, createdAt: "" } as Trip);
+  const tray = () => reelOf(s().draft).unplacedPhotos;
+  const photos = (i: number) => s().draft!.markers[i].photos;
+
+  it("places photos by position, sends the rest to Unplaced, and marks the draft unsaved", () => {
+    s().selectTrip(trip("a"));
+    expect(s().addPhotos([at(0.4, "a"), { url: "b" }], s().opened)).toEqual({ placed: 1 });
+    expect(s().draft!.markers).toHaveLength(1); expect(photos(0)).toEqual(["a"]); expect(tray()).toEqual(["b"]); expect(s().dirty).toBe(true);
+  });
+  // The guard against a trip switch mid-upload: the finished photos never land on the newly opened trip.
+  it("drops photos that finish after a different trip was opened", () => {
+    s().selectTrip(trip("a")); const dropped = s().opened;
+    s().selectTrip(trip("b"));
+    expect(s().addPhotos([at(0.4, "a"), { url: "b" }], dropped)).toBeNull();
+    expect(s().draft).toMatchObject({ id: "b", markers: [] }); expect(tray()).toBeUndefined(); expect(s().dirty).toBe(false);
+    s().newTrip(); expect(s().addPhotos([{ url: "c" }], dropped)).toBeNull(); expect(s().dirty).toBe(false);
+  });
+  it("adds photos to one marker up to eight, the overflow to Unplaced", () => {
+    s().selectTrip(trip("a")); s().addMarker({ lat: 0, lng: 0, label: "Far", poiType: "camp", photos: ["x"] });
+    const nine = Array.from({ length: 9 }, (_, i) => ({ url: `p${i}` }));
+    expect(s().addPhotos(nine, s().opened, 0)).toEqual({ placed: 7 });
+    expect(photos(0)).toEqual(["x", "p0", "p1", "p2", "p3", "p4", "p5", "p6"]); expect(tray()).toEqual(["p7", "p8"]);
+  });
+  it("moves a tray photo onto a marker, and refuses a full one", () => {
+    s().selectTrip(trip("a")); s().addPhotos([at(0.4, "a"), { url: "b" }, { url: "c" }], s().opened);
+    expect(s().movePhoto({ tray: 1 }, 0)).toBe(true); expect(photos(0)).toEqual(["a", "c"]); expect(tray()).toEqual(["b"]);
+    expect(s().movePhoto({ tray: 0 }, 0, 0)).toBe(true); expect(photos(0)).toEqual(["b", "a", "c"]); expect("unplacedPhotos" in reelOf(s().draft)).toBe(false);
+    s().patchMarker(0, { photos: Array.from({ length: 8 }, (_, i) => `f${i}`) }); s().addPhotos([{ url: "z" }], s().opened);
+    expect(s().movePhoto({ tray: 0 }, 0)).toBe(false); expect(tray()).toEqual(["z"]); expect(photos(0)).toHaveLength(8);
+  });
+  it("reorders a marker's photos, even a full one", () => {
+    s().selectTrip(trip("a")); s().addMarker({ lat: 0, lng: 0, label: "M", poiType: "camp", photos: ["a", "b", "c"] });
+    s().movePhoto({ marker: 0, index: 0 }, 0, 1); expect(photos(0)).toEqual(["b", "a", "c"]);
+    s().movePhoto({ marker: 0, index: 2 }, 0, 0); expect(photos(0)).toEqual(["c", "b", "a"]);
+    s().patchMarker(0, { photos: Array.from({ length: 8 }, (_, i) => `f${i}`) });
+    expect(s().movePhoto({ marker: 0, index: 7 }, 0, 0)).toBe(true); expect(photos(0)![0]).toBe("f7");
+  });
+  it("removes only the reference, and leaves no empty list behind", () => {
+    s().selectTrip(trip("a")); s().addMarker({ lat: 0, lng: 0, label: "M", poiType: "camp", photos: ["a"] }); s().addPhotos([{ url: "b" }], s().opened);
+    useStudio.setState({ dirty: false });
+    s().removePhoto({ marker: 0, index: 0 }); expect("photos" in s().draft!.markers[0]).toBe(false); expect(s().dirty).toBe(true);
+    s().removePhoto({ tray: 0 }); expect("unplacedPhotos" in reelOf(s().draft)).toBe(false);
+  });
+  it("never changes a marker's place, name or type", () => {
+    s().selectTrip(trip("a")); const q = pointAt(t, 0.4 * t.totalM);
+    s().addMarker({ lat: q.lat, lng: q.lng, label: "Anchors", poiType: "anchor" }); s().addPhotos([at(0.4, "a")], s().opened);
+    expect(s().draft!.markers).toEqual([{ lat: q.lat, lng: q.lng, label: "Anchors", poiType: "anchor", photos: ["a"] }]);
   });
 });

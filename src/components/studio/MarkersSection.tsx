@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type DragEvent } from "react";
 import { ON_ROUTE_M } from "@/lib/reel/beats";
 import { buildTrack, nearestOnTrack } from "@/lib/reel/track";
 import { REEL_DEFAULTS } from "@/lib/reel/types";
+import { droppedPhoto, isPhotoDrag, movePhotoTo, UnplacedTray } from "./MarkerPhotos";
 import MarkerRow from "./MarkerRow";
+import PhotoDrop from "./PhotoDrop";
 import { hasRoute, useStudio } from "./useStudio";
 
 // Markers: click-to-add on the map, drag a pin to move it (TripGlobe reports the move), and
@@ -12,6 +14,13 @@ import { hasRoute, useStudio } from "./useStudio";
 // marker; in Reel view the shell also moves the playhead to it.
 
 type Props = { onEditOnMap: () => void; onPick: (i: number) => void };
+
+// A photo dragged over the list lands on the marker row under the pointer (rows stay unaware of it).
+const rowAt = (e: DragEvent<HTMLUListElement>) => {
+  const li = (e.target as Element).closest?.("li.st-marker");
+  return li ? { li, i: Array.prototype.indexOf.call(e.currentTarget.children, li) as number } : null;
+};
+const unmark = (ul: HTMLElement) => ul.querySelectorAll(".is-drop").forEach((el) => el.classList.remove("is-drop"));
 
 export default function MarkersSection({ onEditOnMap, onPick }: Props) {
   const draft = useStudio((s) => s.draft);
@@ -42,12 +51,19 @@ export default function MarkersSection({ onEditOnMap, onPick }: Props) {
         onClick={() => useStudio.setState({ addMode: !addMode })}>{addMode ? "Click the map…" : "+ Add marker"}</button>
     </>)}
 
-    <ul className="st-list">
+    {/* Keyed on the opened trip: a drop still uploading never shows its progress on another trip. */}
+    <PhotoDrop key={opened} />
+
+    <ul className="st-list"
+      onDragOver={(e) => { const r = isPhotoDrag(e) ? rowAt(e) : null; if (!r) return; e.preventDefault(); unmark(e.currentTarget); r.li.classList.add("is-drop"); }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) unmark(e.currentTarget); }}
+      onDrop={(e) => { unmark(e.currentTarget); const r = rowAt(e), f = droppedPhoto(e); if (!r || r.i < 0 || !f) return; e.preventDefault(); movePhotoTo(f, r.i); }}>
       {/* Keyed on the opened trip too, so no row's typing state carries over to another trip. */}
       {draft.markers.map((m, i) => (
         <MarkerRow key={`${opened}-${i}`} m={m} i={i} selected={selected === i} offRoute={offRoute[i] ?? false} onPick={onPick} />
       ))}
     </ul>
     {draft.markers.length === 0 && <p className="st-hint">No markers — drop camp/water/POI with “Add marker”, or they come in from the file.</p>}
+    <UnplacedTray />
   </>);
 }

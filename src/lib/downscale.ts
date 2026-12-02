@@ -10,7 +10,7 @@ const TARGET_W = 8192;   // common WebGL max-texture size — safe almost everyw
 const FALLBACK_W = 4096; // older iOS canvas limits — always works
 const JPEG_QUALITY = 0.88;
 
-async function encodeAt(bitmap: ImageBitmap, width: number, name: string): Promise<File> {
+async function encodeAt(bitmap: ImageBitmap, width: number, name: string, quality = JPEG_QUALITY): Promise<File> {
   const height = Math.round((bitmap.height / bitmap.width) * width);
   const scaled = await createImageBitmap(bitmap, {
     resizeWidth: width,
@@ -22,7 +22,7 @@ async function encodeAt(bitmap: ImageBitmap, width: number, name: string): Promi
   if (!ctx) throw new Error("no 2d context");
   ctx.drawImage(scaled, 0, 0);
   scaled.close();
-  const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: JPEG_QUALITY });
+  const blob = await canvas.convertToBlob({ type: "image/jpeg", quality });
   return new File([blob], name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
 }
 
@@ -49,5 +49,25 @@ export async function downscaleForViewer(file: File): Promise<{ file: File; resi
     }
   } catch {
     return { file, resized: false }; // undecodable here — let storage take the original
+  }
+}
+
+/**
+ * Always a fresh JPEG at most `maxEdgePx` on its long edge (never upscaled), or null when this
+ * browser cannot decode the file (not an image, or a format like HEIC in Chrome). Unlike
+ * downscaleForViewer it re-encodes even a small image, so the copy never carries the
+ * original's EXIF (GPS included): read capture-geo from the original first.
+ */
+export async function downscaleTo(file: File, maxEdgePx: number, quality: number): Promise<File | null> {
+  let bitmap: ImageBitmap;
+  try { bitmap = await createImageBitmap(file); } catch { return null; }
+  try {
+    const scale = Math.min(1, maxEdgePx / Math.max(bitmap.width, bitmap.height));
+    // Floor, not round: encodeAt derives the height from the width, and a rounded-up width could make a portrait 1601 tall.
+    return await encodeAt(bitmap, Math.max(1, Math.floor(bitmap.width * scale)), file.name, quality);
+  } catch {
+    return null;
+  } finally {
+    bitmap.close();
   }
 }

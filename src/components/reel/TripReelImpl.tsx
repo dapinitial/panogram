@@ -209,7 +209,7 @@ export default function TripReelImpl(props: TripReelProps) {
       <div className="reel-map" ref={box} />
       <ReelOverlay ref={overlay} track={track} title={props.title} region={props.region} kicker={config.kicker?.trim() ?? ""}
         units={config.units ?? REEL_DEFAULTS.units} topWord={summitMarked ? "Summit" : "High point"} oneWay={span !== "full"}
-        logoUrl={BRAND.logoUrl} covered={covered} confetti={config.confetti ?? REEL_DEFAULTS.confetti} />
+        logoUrl={BRAND.logoUrl} covered={covered} confetti={config.confetti ?? REEL_DEFAULTS.confetti} steppable={mode !== "export" && !playing} />
       {embed && !selfPlaying && !covered && <span className="reel-play" aria-hidden="true"><span>▶</span></span>}
       {err && <p className="reel-note">{err}</p>}
     </div>

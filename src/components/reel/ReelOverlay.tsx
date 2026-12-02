@@ -3,7 +3,10 @@
 // Everything drawn over the map: the title, the HUD, the caption, the photo card, the brand,
 // the summit's confetti and the loading cover. React renders it once; each animation frame
 // `paint(frame)` writes straight into the DOM through refs, so nothing re-renders per frame.
-import { useImperativeHandle, useMemo, useRef, type Ref } from "react";
+// A card with several photos shows dots in every mode; while paused (`steppable`: never in export,
+// never while the embed plays) its arrows and a swipe step through it without moving the playhead.
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type SyntheticEvent } from "react";
+import { createCarousel } from "@/lib/reel/carousel";
 import { pointAt, type Track } from "@/lib/reel/track";
 import type { ReelConfig, ReelFrame } from "@/lib/reel/types";
 import ReelConfetti, { type ReelConfettiHandle } from "./ReelConfetti";
@@ -21,15 +24,67 @@ const dist = (m: number, u: Units) => (u === "metric" ? `${(m / 1000).toFixed(1)
 
 export default function ReelOverlay(props: {
   ref: Ref<ReelOverlayHandle>; track: Track; title: string; region: string; kicker: string; units: Units;
-  topWord: string; oneWay: boolean; logoUrl: string; covered: boolean; confetti: boolean;
+  topWord: string; oneWay: boolean; logoUrl: string; covered: boolean; confetti: boolean; steppable: boolean;
 }) {
-  const { ref, track, units } = props;
+  const { ref, track, units, steppable } = props;
   const hero = useRef<HTMLDivElement>(null), hud = useRef<HTMLDivElement>(null);
   const eleBig = useRef<HTMLDivElement>(null), eleNum = useRef<HTMLSpanElement>(null), eleM = useRef<HTMLSpanElement>(null);
   const gain = useRef<HTMLElement>(null), walk = useRef<HTMLElement>(null), slope = useRef<HTMLElement>(null), clock = useRef<HTMLSpanElement>(null);
   const done = useRef<SVGPathElement>(null), dot = useRef<SVGCircleElement>(null);
   const cap = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null), cardImg = useRef<HTMLImageElement>(null), cardTxt = useRef<HTMLSpanElement>(null);
   const confetti = useRef<ReelConfettiHandle>(null);
+  const dots = useRef<HTMLDivElement>(null), prev = useRef<HTMLButtonElement>(null), next = useRef<HTMLButtonElement>(null);
+  const [carousel] = useState(createCarousel);
+  const lastCard = useRef<ReelFrame["card"]>(null), steppableRef = useRef(steppable), swipeX = useRef<number | null>(null);
+
+  // The card: its photo (the timeline's, or the one stepped to), dots, arrows and the safety mark.
+  const paintCard = useCallback((c: ReelFrame["card"]) => {
+    lastCard.current = c;
+    const el = card.current;
+    if (!el) return;
+    const o = c?.opacity ?? 0;
+    const pop = o < 1 ? 1 - (1 - o) ** 3 : 1; // quick settle, like a print dropped on a table
+    const n = c?.photos.length ?? 0, index = c ? carousel.index(c) : 0;
+    if (c) {
+      const src = c.photos[index] ?? "";
+      // A card with no photos is the Studio's placeholder.
+      if (cardImg.current && cardImg.current.getAttribute("src") !== src) { if (src) cardImg.current.src = src; else cardImg.current.removeAttribute("src"); }
+      if (cardImg.current) { cardImg.current.hidden = !src; cardImg.current.alt = n > 1 ? `Photo ${index + 1} of ${n}` : ""; }
+      if (cardTxt.current) cardTxt.current.hidden = !!src;
+      // Safety rail (protocol 9): a safety-critical marker's photos are dashed amber and marked unverified.
+      el.classList.toggle("is-unverified", !!c.unverified);
+      const d = dots.current;
+      if (d) {
+        const want = n > 1 ? n : 0;
+        if (d.childElementCount !== want) d.replaceChildren(...Array.from({ length: want }, () => document.createElement("i")));
+        Array.from(d.children).forEach((dot, k) => dot.classList.toggle("is-on", k === index));
+      }
+    }
+    const arrows = steppableRef.current && n > 1 && o > 0;
+    el.classList.toggle("is-steppable", arrows);
+    if (prev.current) prev.current.hidden = !arrows;
+    if (next.current) next.current.hidden = !arrows;
+    el.style.opacity = String(o);
+    // A card faded out still holds its last photo and mark: keep them from screen readers until it shows again.
+    el.setAttribute("aria-hidden", String(o === 0));
+    el.style.transform = `rotate(${lerp(-9, -3, pop)}deg) scale(${lerp(0.7, 1, pop)})`;
+  }, [carousel]);
+
+  // Pausing shows the arrows at once (a paused reel does not repaint); playing hands the card back to the timeline.
+  useEffect(() => {
+    steppableRef.current = steppable;
+    if (!steppable) carousel.reset();
+    paintCard(lastCard.current);
+  }, [steppable, carousel, paintCard]);
+
+  const step = (by: 1 | -1) => {
+    const c = lastCard.current;
+    if (!c || !steppableRef.current) return;
+    carousel.step(c, by);
+    paintCard(c);
+  };
+  // In the embed the whole frame is the play button (click, Enter, Space): a press meant for the card must not reach it.
+  const keep = (e: SyntheticEvent) => e.stopPropagation();
 
   // The elevation profile for the HUD sparkline, in a 100 × 24 box.
   const prof = useMemo(() => Array.from({ length: PROF + 1 }, (_, i) => {
@@ -68,19 +123,7 @@ export default function ReelOverlay(props: {
         cap.current.style.opacity = String(o);
         cap.current.style.transform = `translateY(${(1 - o) * 1.2}cqw)`;
       }
-      if (card.current) {
-        const o = f.card?.opacity ?? 0;
-        const pop = o < 1 ? 1 - (1 - o) ** 3 : 1; // quick settle, like a print dropped on a table
-        if (f.card) {
-          const src = f.card.photos[f.card.index] ?? "";
-          // A card with no photos is the Studio's placeholder.
-          if (cardImg.current && cardImg.current.getAttribute("src") !== src) { if (src) cardImg.current.src = src; else cardImg.current.removeAttribute("src"); }
-          if (cardImg.current) cardImg.current.hidden = !src;
-          if (cardTxt.current) cardTxt.current.hidden = !!src;
-        }
-        card.current.style.opacity = String(o);
-        card.current.style.transform = `rotate(${lerp(-9, -3, pop)}deg) scale(${lerp(0.7, 1, pop)})`;
-      }
+      paintCard(f.card);
       confetti.current?.paint(f);
     },
     // Export waits on this so a card's first captured frame is never an empty print.
@@ -89,7 +132,7 @@ export default function ReelOverlay(props: {
       const img = cardImg.current;
       if (img && !img.hidden && img.getAttribute("src")) await img.decode().catch(() => {});
     },
-  }), [units, prof]);
+  }), [units, prof, paintCard]);
 
   const climbM = track.topEleM - track.startEleM;
   return (
@@ -121,10 +164,21 @@ export default function ReelOverlay(props: {
         <div className="reel-cap" ref={cap} style={{ opacity: 0 }} />
       </div>
 
-      <div className="reel-card" ref={card} style={{ opacity: 0 }}>
+      <div className="reel-card" ref={card} style={{ opacity: 0 }}
+        onPointerDown={(e) => {
+          if (!steppableRef.current || (e.target as Element).closest("button")) return;
+          swipeX.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); // the swipe may end off the card
+        }}
+        onPointerUp={(e) => { const x = swipeX.current; swipeX.current = null; if (x !== null && Math.abs(e.clientX - x) > 24) step(e.clientX < x ? 1 : -1); }}
+        onPointerCancel={() => { swipeX.current = null; }}
+        onClick={(e) => { if (steppableRef.current) e.stopPropagation(); }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- marker photos are arbitrary storage URLs, painted per frame */}
-        <img ref={cardImg} alt="" hidden />
+        <img ref={cardImg} alt="" hidden draggable={false} />
         <span ref={cardTxt}>Your photo here</span>
+        <b className="reel-card-mark">unverified</b>
+        <div className="reel-dots" ref={dots} aria-hidden="true" />
+        <button type="button" className="reel-card-step is-prev" ref={prev} hidden aria-label="Previous photo" onKeyDown={keep} onClick={(e) => { keep(e); step(-1); }}>‹</button>
+        <button type="button" className="reel-card-step is-next" ref={next} hidden aria-label="Next photo" onKeyDown={keep} onClick={(e) => { keep(e); step(1); }}>›</button>
       </div>
 
       {props.confetti && <ReelConfetti ref={confetti} />}
