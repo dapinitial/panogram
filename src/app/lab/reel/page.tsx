@@ -8,7 +8,8 @@ import type { ReelConfig } from "@/lib/reel/types";
 // /lab/climb so the two can be compared like for like. It 404s in production.
 // ?export=1 → the bare export frame (window.__reel.frame(t)); ?wx=snow|rain → weather;
 // ?markers=1 → three test markers: a safety-critical rappel note, a camp note, two photos;
-// ?wide=1 → the reel filling the whole window as the embed shows it (/embed/<slug>?view=reel).
+// ?wide=1 → the reel filling the whole window as the embed shows it (/embed/<slug>?view=reel);
+// ?autoplay=0 → a trip set not to auto-play: the embed waits on the title frame for a tap.
 export const metadata = { title: "Reel — lab", robots: { index: false } };
 
 export default async function ReelLabPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -25,7 +26,7 @@ export default async function ReelLabPage({ searchParams }: { searchParams: Prom
   const weather = q.wx === "snow" || q.wx === "rain" ? q.wx : undefined;
   const config: ReelConfig = { story: "alpine-start", startClock: "01:00", summitClock: "07:05", ...(weather && { weather }) };
   const reel = <TripReel mode={exportMode ? "export" : "embed"} route={plot.route} markers={markers}
-    title={plot.title.split(" — ")[0]} region={f.region} color={plot.color ?? ""} config={config} />;
+    title={plot.title.split(" — ")[0]} region={f.region} color={plot.color ?? ""} config={config} autoplay={q.autoplay !== "0"} />;
   // The wordmark as the embed places it (it links nowhere here).
   if (q.wide === "1" && !exportMode) return <main className="embed-stage">{reel}<span className="embed-brand embed-brand--reel">Panogram</span></main>;
   return (

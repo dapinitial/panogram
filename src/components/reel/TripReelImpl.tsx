@@ -32,8 +32,9 @@ export default function TripReelImpl(props: TripReelProps) {
 
   const [ownPlayhead] = useState(createPlayhead);
   const playhead = props.playhead ?? ownPlayhead;
-  const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [selfPlaying, setSelfPlaying] = useState(mode === "embed" && !reduced);
+  // Embed: reduced motion, or a trip set not to auto-play, waits on the title frame with the play mark.
+  const [waits] = useState(() => props.autoplay === false || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [selfPlaying, setSelfPlaying] = useState(mode === "embed" && !waits);
   const playing = mode === "studio" ? !!props.playing : mode === "embed" && selfPlaying;
   const [covered, setCovered] = useState(mode !== "export"); // lifts once the first frame's tiles are in
   const [loadedMap, setLoadedMap] = useState<mapboxgl.Map | null>(null);
@@ -144,8 +145,7 @@ export default function TripReelImpl(props: TripReelProps) {
       ready = true;
       liveMap.current = map;
       setLoadedMap(map);
-      // Reduced motion: the embed waits on the title frame for a tap on Play.
-      if (mode === "embed" && reduced) playheadRef.current.seek(timelineRef.current?.phases.find((p) => p.label === "Title")?.t ?? 0);
+      if (mode === "embed" && waits) playheadRef.current.seek(timelineRef.current?.phases.find((p) => p.label === "Title")?.t ?? 0);
       paint(playheadRef.current.now());
       raf = requestAnimationFrame(tick);
       if (!exportMode) void warmUp();
@@ -178,7 +178,7 @@ export default function TripReelImpl(props: TripReelProps) {
       if (!exportMode) setCovered(true); // a rebuilt map lifts its own cover again
       map.remove();
     };
-  }, [track, mode, reduced]);
+  }, [track, mode, waits]);
 
   // Pins follow the beats, which change with every Studio edit.
   useEffect(() => {
