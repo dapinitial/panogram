@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TripMarker } from "@/lib/db";
-import { rampRoute } from "./fixtures";
+import { outAndBackRoute, rampRoute } from "./fixtures";
 import { sunPosition } from "@/lib/sun";
 import { fitZoom } from "./camera";
 import { minutesAt, utcOffsetMin } from "./clock";
@@ -48,6 +48,12 @@ describe("buildTimeline", () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(50);
+  });
+  it("names the closing phase Sunrise only for the Alpine start story", () => {
+    const last = (cfg: ReelConfig) => build(cfg).phases.at(-1)!.label;
+    expect(last({ story: "alpine-start" })).toBe("Sunrise");
+    expect(last({ story: "day" })).toBe("Ending"); expect(last({})).toBe("Ending");
+    expect(last({ story: "alpine-start", date: "2026-07-14", startClock: "11:00", summitClock: "15:00", utcOffsetMin: -360 })).toBe("Ending"); // the real day decides, not the story
   });
   it("shows no clock without times", () => expect(build({ story: "alpine-start" }).frame(20).hud.clock).toBeNull());
   it("gives every beat a time inside the reel, in order", () => { const tl = build({}, [mk(0.3, ["a"]), mk(0.6, [], { caption: "Rest" })]); const ts = tl.beats.filter((b) => b.kind !== "landmark").map((b) => b.t); expect(ts).toEqual([...ts].sort((a, b) => a - b)); expect(Math.max(...ts)).toBeLessThan(tl.totalS); });
@@ -174,6 +180,24 @@ describe("buildTimeline", () => {
     const photos = (markers: TripMarker[]) => buildTimeline({ track, markers, config: {}, placeholderCards: true }).beats.filter((b) => b.kind === "photo").map((b) => b.photos);
     expect(photos([])).toEqual([[], []]);
     expect(photos([mk(0.3, ["a"])])).toEqual([["a"]]);
+  });
+  it("fits the title to an out-and-back's extent, never to nothing", () => {
+    const loop = buildTrack(outAndBackRoute(), "full")!;
+    const hero = buildTimeline({ track: loop, markers: [], config: { span: "full" } }).frame(1).camera;
+    expect(hero.fitM).toBeCloseTo(10000, -2); // the far end of the ramp, 10 km from the start
+    expect(Number.isFinite(fitZoom(hero.fitM!, hero.lat, 800))).toBe(true);
+  });
+  it("gives only finite numbers at any t, even nonsense", () => {
+    const numbers = (v: unknown): number[] => (typeof v === "number" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(numbers) : []);
+    const loop = buildTrack(outAndBackRoute(), "full")!;
+    const reels = [build(), build({ story: "alpine-start", opening: "space" }, [mk(0.3, ["a", "b"]), mk(1, ["c"], { caption: "Top" })]),
+      build({ date: "2026-07-14", startClock: "01:00", summitClock: "07:05" }), buildTimeline({ track: loop, markers: [mk(0.2, ["a"])], config: { span: "full" } })];
+    for (const tl of reels) for (const t of [NaN, Infinity, -Infinity, -5, 1e9]) {
+      const f = tl.frame(t);
+      for (const n of numbers(f)) expect(Number.isFinite(n), `t=${t}`).toBe(true);
+      if (f.camera.fitM !== undefined) expect(Number.isFinite(fitZoom(f.camera.fitM, f.camera.lat, 800)), `fit at t=${t}`).toBe(true);
+    }
+    expect(build().frame(NaN)).toEqual(build().frame(0));
   });
   it("has no summit on a full traverse", () => {
     const full = buildTrack(rampRoute(), "full")!;

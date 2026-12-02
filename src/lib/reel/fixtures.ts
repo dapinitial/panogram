@@ -10,3 +10,9 @@ export function rampRoute(opts: { points?: number; stepM?: number; startEle?: nu
   }
   return [route];
 }
+
+/** Up the ramp and back down the same line to the start: a route that ends where it began. */
+export function outAndBackRoute(): MapRoutePoint[][] {
+  const up = rampRoute()[0];
+  return [[...up, ...up.slice(0, -1).reverse()]];
+}

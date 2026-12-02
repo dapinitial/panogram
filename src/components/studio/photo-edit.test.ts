@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TripMarker } from "@/lib/db";
-import { addPhotos, movePhoto, removePhoto, selectionAfter, unsavablePhotos } from "./photo-edit";
+import { addPhotos, dropTarget, movePhoto, removePhoto, selectionAfter, unsavablePhotos } from "./photo-edit";
 import { blankDraft, useStudio, type Draft } from "./useStudio";
 
 const auto = (photos: string[]): TripMarker => ({ lat: 1, lng: 1, label: "Photo", poiType: "other", photos });
@@ -39,6 +39,15 @@ describe("photo edits", () => {
     expect(selectionAfter(2, [0])).toBe(1); expect(selectionAfter(0, [0])).toBeNull(); expect(selectionAfter(0, [1])).toBe(0); expect(selectionAfter(null, [0])).toBeNull();
   });
   it("adds to one marker up to eight", () => expect(addPhotos(draft([{ ...auto(["a"]), label: "Hut" }]), Array.from({ length: 9 }, (_, i) => ({ url: `p${i}` })), 0).placed).toBe(7));
+  it("sends a drop onto a marker to that marker where it is now, or to Unplaced once it is gone", () => {
+    const a = { ...auto([]), label: "A" }, b = { ...auto([]), label: "B" };
+    expect(dropTarget([a, b], b)).toBe(1);
+    expect(dropTarget([b], b)).toBe(0); // an earlier marker was removed during the upload
+    expect(dropTarget([a], b)).toBe("tray"); // its own marker was removed
+    expect(dropTarget([a, b], undefined)).toBeUndefined(); // a drop on the list: placed by position
+    const d = addPhotos(draft([a], ["x"]), [{ url: "p1", lat: 1, lng: 1 }], "tray");
+    expect(d.placed).toBe(0); expect(d.draft.markers).toEqual([a]); expect(d.draft.fly.reel?.unplacedPhotos).toEqual(["x", "p1"]);
+  });
   it("finds every photo address a trip must not be saved with", () => {
     const d = draft([{ ...auto(["https://x.supabase.co/a.jpg", "blob:http://localhost:3000/1"]), label: "Hut" }], ["data:image/jpeg;base64,AA", "http://plain/b.jpg", "HTTPS://ok/c.jpg"]);
     expect(unsavablePhotos(d)).toEqual(["blob:http://localhost:3000/1", "data:image/jpeg;base64,AA", "http://plain/b.jpg"]);

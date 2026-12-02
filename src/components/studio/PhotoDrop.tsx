@@ -5,12 +5,13 @@ import { extractCaptureGeo } from "@/lib/exif";
 import type { GeoPhoto } from "@/lib/reel/photo-place";
 import { track } from "@/lib/telemetry";
 import { uploadTripPhoto, type UploadPhoto } from "@/lib/trip-media";
+import { dropTarget } from "./photo-edit";
 import { useStudio } from "./useStudio";
 
 // Adding photos: pick or drop images, and for each read its GPS position from the ORIGINAL
 // file (the resized upload carries no EXIF), upload the resized copy, then hand all of them
 // to the store at once. Without `marker` the store places them by position (placePhotos);
-// with it they go onto that marker. Either way what does not fit waits in Unplaced.
+// with it they go onto that marker, or to Unplaced if it was removed meanwhile. What does not fit waits in Unplaced.
 
 /** How a photo is stored. The Studio passes the real upload; the dev page passes a local stand-in. */
 export const UploadPhotoContext = createContext<UploadPhoto>(uploadTripPhoto);
@@ -61,15 +62,17 @@ export default function PhotoDrop({ marker }: { marker?: number }) {
     const all = [...list], files = all.slice(0, MAX_DROP);
     const left = all.length - files.length;
     setNote(left > 0 ? `Only ${MAX_DROP} photos are added at a time: add the ${left === 1 ? "last one" : `other ${left}`} in another go.` : "");
-    // The trip this drop belongs to. If another is opened before the uploads finish, the store drops the results.
-    const openedAt = useStudio.getState().opened;
+    // The trip this drop belongs to (if another is opened before the uploads finish, the store drops the
+    // results), and the marker itself, not its index: removing an earlier marker meanwhile shifts indexes.
+    const openedAt = useStudio.getState().opened, onto = marker === undefined ? undefined : useStudio.getState().draft?.markers[marker];
     let done = 0;
     setProgress({ done, total: files.length });
     const { photos, errors } = await uploadAll(files, tripId, upload, () => setProgress({ done: ++done, total: files.length }));
     setProgress(null); setAgain(false);
     const st = useStudio.getState();
-    const res = st.addPhotos(photos, openedAt, marker);
-    if (st.opened !== openedAt) return; // the editor is on another trip now; this drop is not its news
+    const res = st.addPhotos(photos, openedAt, st.draft ? dropTarget(st.draft.markers, onto) : undefined);
+    // The editor is on another trip now: the photos are not added there, and saying so once is enough.
+    if (st.opened !== openedAt) { if (photos.length) st.setError("Those photos were not added: the trip changed while they were uploading."); return; }
     if (errors.length) st.setError(failedText(errors, files.length));
     // Counts only: never a file name, a URL or a position.
     if (res) track("trip_photo_add", { props: { count: photos.length, placed: res.placed } });

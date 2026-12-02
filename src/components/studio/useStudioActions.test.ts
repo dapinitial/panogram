@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Trip } from "@/lib/db";
 
 // No database: the writers are spies, so the test sees whether a save would have been sent.
 const createTrip = vi.fn(), updateTrip = vi.fn();
@@ -6,6 +7,7 @@ vi.mock("@/lib/db", () => ({ createTrip, updateTrip, loadTrips: vi.fn(), deleteT
 vi.mock("@/lib/telemetry", () => ({ track: vi.fn() }));
 vi.mock("@/lib/plot-import", () => ({ importPlotFile: vi.fn() }));
 
+const { importPlotFile } = await import("@/lib/plot-import");
 const studioActions = (await import("./useStudioActions")).useStudioActions();
 const { blankDraft, useStudio } = await import("./useStudio");
 
@@ -34,5 +36,48 @@ describe("saving a trip with photos", () => {
     useStudio.setState({ draft: draft(["https://x.supabase.co/a.jpg"]), dirty: true });
     await studioActions.save();
     expect(updateTrip).toHaveBeenCalledOnce();
+  });
+});
+
+describe("saving a trip the old Studio made", () => {
+  beforeEach(() => { useStudio.setState(useStudio.getInitialState()); updateTrip.mockReset(); });
+
+  // Save parity: no `fly.reel`, markers with only lat/lng/label/poiType. Opened and saved untouched,
+  // the database is sent exactly what was loaded: no reel key, no added fields.
+  it("sends back exactly the fly and markers it loaded", async () => {
+    updateTrip.mockResolvedValue({ error: "stub" });
+    const fly = { intro: "space" as const, pitch: 60 }, markers = [{ lat: 19, lng: -97, label: "Hut", poiType: "camp" as const }, { lat: 19.005, lng: -97, label: "Rap", poiType: "rappel" as const }];
+    const old = { id: "1d60f21d-256c-4d6a-b98c-5b2cbec6c4a2", slug: "pico", title: "Pico", region: "MX", route: draft([]).route, markers, color: "#57eaff",
+      summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: true, fly, createdAt: "2025-01-01" } as Trip;
+    const loaded = structuredClone({ fly, markers });
+    useStudio.getState().selectTrip(old);
+    await studioActions.save();
+    expect(updateTrip).toHaveBeenCalledOnce();
+    const sent = updateTrip.mock.calls[0][1];
+    expect(sent.fly).toStrictEqual(loaded.fly); expect("reel" in sent.fly).toBe(false);
+    expect(sent.markers).toStrictEqual(loaded.markers);
+  });
+});
+
+describe("importing a route file", () => {
+  beforeEach(() => { useStudio.setState(useStudio.getInitialState()); vi.mocked(importPlotFile).mockReset(); });
+  const plot = { title: "File", route: [[{ lat: 1, lng: 2, ele: 10 }, { lat: 1.01, lng: 2, ele: 20 }]], markers: [], distanceM: 1, gainM: 10 };
+
+  it("applies to the trip it was started on", async () => {
+    vi.mocked(importPlotFile).mockResolvedValue({ plot, format: "gpx" } as never);
+    useStudio.getState().newTrip();
+    expect(await studioActions.importFile(new File(["x"], "a.gpx"))).toBe("gpx");
+    expect(useStudio.getState().draft!.route).toBe(plot.route);
+  });
+  it("does nothing to a trip opened while the file was read, and says so", async () => {
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(importPlotFile).mockReturnValue(new Promise((r) => { finish = r; }) as never);
+    useStudio.getState().newTrip();
+    const pending = studioActions.importFile(new File(["x"], "a.gpx"));
+    useStudio.getState().selectTrip({ ...draft([]), id: "2", slug: "other", title: "Other", route: [], createdAt: "" } as unknown as Trip);
+    finish({ plot, format: "gpx" });
+    expect(await pending).toBeNull();
+    expect(useStudio.getState().draft!.title).toBe("Other"); expect(useStudio.getState().draft!.route).toEqual([]);
+    expect(useStudio.getState().dirty).toBe(false); expect(useStudio.getState().error).toMatch(/not used/);
   });
 });

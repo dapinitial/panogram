@@ -13,5 +13,7 @@ describe("TRIP_POI", () => {
     expect(TRIP_POI.meetup).toEqual({ label: "Emergency meetup", safetyCritical: true });
   });
   it("does not widen the annotation list", () => expect("toilet" in POI).toBe(false));
-  it("falls back for a type it does not know", () => expect(tripPoi("heliport")).toEqual(TRIP_POI.other));
+  it("falls back for a type it does not know, inherited names included", () => {
+    for (const t of ["heliport", "constructor", "toString", "__proto__", "hasOwnProperty"]) expect(tripPoi(t), t).toEqual(TRIP_POI.other);
+  });
 });

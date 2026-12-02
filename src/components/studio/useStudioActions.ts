@@ -18,11 +18,16 @@ const st = () => useStudio.getState();
 async function refresh() { st().setTrips(await loadTrips()); }
 async function refreshEditors() { st().setTeam(await loadTripEditors(), await loadTripInvites()); }
 
-/** Import a route file into the open draft (or a new one). The format read, or null when it failed (the toast says why). */
+/**
+ * Import a route file into the open draft (or a new one). The format read, or null when it failed or
+ * another trip was opened while it was read (the toast says why): it belongs to the trip it was started on.
+ */
 async function importFile(file: File | undefined): Promise<"gpx" | "geojson" | null> {
   if (!file) return null;
   st().setError("");
+  const openedAt = st().opened;
   const res = await importPlotFile(file);
+  if (st().opened !== openedAt) { st().setError("That route file was not used: another trip was opened while it was read."); return null; }
   if ("error" in res) { st().setError(res.error); return null; }
   st().applyImport(res.plot);
   return res.format;

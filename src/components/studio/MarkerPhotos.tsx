@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
+import { pinLabelParts } from "@/lib/pin-label";
 import { MAX_PHOTOS_PER_MARKER } from "@/lib/reel/types";
 import { tripPoi } from "@/lib/trip-poi";
 import PhotoDrop from "./PhotoDrop";
@@ -29,6 +30,8 @@ export function movePhotoTo(from: PhotoFrom, to: PhotoTo, at?: number) {
 }
 
 const nameOf = (m: { label: string; poiType: string }) => m.label.trim() || tripPoi(m.poiType).label;
+// Safety rail (protocol 9): a safety-critical marker is named "… · unverified" here too, in the map pins' words.
+const optionName = (m: { label: string; poiType: string }) => pinLabelParts(nameOf(m), tripPoi(m.poiType).safetyCritical).title;
 
 /** A stable key per photo: its URL, plus how many times it came earlier in the list (the same file can be added twice). */
 function keysOf(urls: string[]): string[] {
@@ -60,7 +63,7 @@ function MoveTo({ from, label, here, onMoved }: { from: PhotoFrom; label: string
       <select aria-label={`Where to move ${label}`} value={to} disabled={none} data-act="move-to" onChange={(e) => setTo(e.target.value)}>
         <option value="">{none ? "Add a marker first" : "Move to…"}</option>
         {markers.map((m, i) => i === here ? null : (
-          <option key={i} value={i} disabled={(m.photos?.length ?? 0) >= MAX_PHOTOS_PER_MARKER}>{i + 1}. {nameOf(m)}</option>
+          <option key={i} value={i} disabled={(m.photos?.length ?? 0) >= MAX_PHOTOS_PER_MARKER}>{i + 1}. {optionName(m)}</option>
         ))}
         {toTray && <option value="tray">Unplaced</option>}
       </select>

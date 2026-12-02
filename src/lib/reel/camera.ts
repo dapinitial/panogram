@@ -14,12 +14,17 @@ export function fitZoom(fitM: number, lat: number, heightPx: number): number {
   return Math.log2((78271.5 * Math.cos((lat * Math.PI) / 180)) / mpp);
 }
 
-/** The title shot: high over the middle of the route, looking from the start towards the top. */
+/**
+ * The title shot: high over the middle of the route, looking from the start towards the top.
+ * It fits the track's reach from the start (its farthest point), not the start-to-end distance,
+ * which is nothing on an out-and-back; at least a metre, so the zoom is always a number.
+ */
 export function heroPose(track: Track): ReelCamera {
   const start = track.points[0], top = pointAt(track, track.totalM), mid = pointAt(track, track.totalM * 0.55);
+  const reachM = track.points.reduce((m, q) => Math.max(m, distanceM(start.lat, start.lng, q.lat, q.lng)), 1);
   return {
     lng: mid.lng, lat: mid.lat, bearing: bearingBetween(start.lat, start.lng, top.lat, top.lng) - 12,
-    pitch: 71, padTop: 0.46, fitM: distanceM(start.lat, start.lng, top.lat, top.lng), fitShare: 1,
+    pitch: 71, padTop: 0.46, fitM: reachM, fitShare: 1,
   };
 }
 

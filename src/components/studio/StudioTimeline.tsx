@@ -89,6 +89,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!press.current) return;
+    if (e.buttons === 0) { release(); return; } // released outside the bar (a tick press is not captured): a hover must not scrub
     if (!dragging.current) {
       if (Math.abs(e.clientX - press.current.x) < 4) return;
       // Captured from here on, so the click lands on the track and not on the tick the press began on.

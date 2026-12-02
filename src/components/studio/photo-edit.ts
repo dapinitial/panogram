@@ -44,12 +44,26 @@ function pruneEmptied(before: TripMarker[], after: TripMarker[]): { markers: Tri
 
 export type PhotoEdit = { draft: Draft; removed: number[] };
 
-/** A drop's results: onto `marker` (up to the limit) or placed by position; whatever does not fit goes to Unplaced. */
-export function addPhotos(d: Draft, photos: GeoPhoto[], marker?: number): PhotoEdit & { placed: number } {
+/**
+ * Where a drop onto one marker goes once its uploads finish. The marker is held by identity from the
+ * drop, since markers removed meanwhile shift the indexes: its index now, or Unplaced if it is gone
+ * (an edit to that marker also makes it a new object, so its photos then wait in Unplaced too).
+ * No marker (a drop on the list): undefined, placed by position.
+ */
+export function dropTarget(markers: TripMarker[], dropped: TripMarker | undefined): PhotoTo | undefined {
+  if (!dropped) return undefined;
+  const i = markers.indexOf(dropped);
+  return i < 0 ? "tray" : i;
+}
+
+/** A drop's results: onto marker `to` (up to the limit), all to Unplaced, or placed by position; whatever does not fit goes to Unplaced. */
+export function addPhotos(d: Draft, photos: GeoPhoto[], to?: PhotoTo): PhotoEdit & { placed: number } {
   const urls = photos.map((p) => p.url);
-  const target = marker === undefined ? undefined : d.markers[marker];
+  const target = to === undefined || to === "tray" ? undefined : d.markers[to];
   let placed: { markers: TripMarker[]; unplaced: string[] };
-  if (target) {
+  if (to === "tray") {
+    placed = { markers: d.markers, unplaced: urls };
+  } else if (target) {
     const room = Math.max(0, MAX_PHOTOS_PER_MARKER - (target.photos?.length ?? 0));
     placed = { markers: d.markers.map((m) => (m === target ? withPhotos(m, [...(m.photos ?? []), ...urls.slice(0, room)]) : m)), unplaced: urls.slice(room) };
   } else {

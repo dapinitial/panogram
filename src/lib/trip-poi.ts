@@ -13,7 +13,7 @@ export const TRIP_POI: Record<TripPoiType, { label: string; safetyCritical: bool
   meetup:      { label: "Emergency meetup", safetyCritical: true },
 };
 
-/** Lookup that never throws: a type this build does not know falls back to "other". */
+/** Lookup that never throws: a type this build does not know (an inherited name like "constructor" too) falls back to "other". */
 export function tripPoi(type: string): { label: string; safetyCritical: boolean } {
-  return (TRIP_POI as Record<string, { label: string; safetyCritical: boolean }>)[type] ?? TRIP_POI.other;
+  return Object.hasOwn(TRIP_POI, type) ? TRIP_POI[type as TripPoiType] : TRIP_POI.other;
 }

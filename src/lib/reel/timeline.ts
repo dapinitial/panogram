@@ -89,7 +89,7 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
     ...(openS > 0 ? [{ t: 0, label: "Opening" }] : []),
     { t: titleAt, label: "Title" }, { t: climbAt, label: "Climb" },
     ...(summitOn ? [{ t: summitAt, label: "Summit" }] : []),
-    { t: outroAt, label: "Sunrise" },
+    { t: outroAt, label: !realDay && config.story === "alpine-start" ? "Sunrise" : "Ending" }, // a sunrise only where the story has one
   ];
 
   const hero = heroPose(track);
@@ -97,7 +97,7 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
   const summitPose = (u: number) => { const c = climbPose(track, 1); return { ...c, bearing: c.bearing + 90 * ease(u) }; };
 
   function frame(tIn: number): ReelFrame {
-    const t = clamp(tIn, 0, totalS), tau = t - climbAt;
+    const t = Number.isFinite(tIn) ? clamp(tIn, 0, totalS) : 0, tau = t - climbAt; // NaN or ±Infinity: the first frame
     let phase: ReelFrame["phase"], p = 1, shown = 1, tod = 1, titleOpacity = 0, hudOpacity = 0, lampK = 0;
     let camera = hero, summit: ReelFrame["summit"] = null, descentU = 0;
     if (t < titleAt) {

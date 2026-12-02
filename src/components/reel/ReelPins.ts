@@ -62,6 +62,28 @@ function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
 }
 
 /**
+ * Measure again once web fonts arrive (fonts.ready, and each later `loadingdone`): a label measured
+ * in the fallback font can be narrower than it is drawn, and the unverified mark must fit whole.
+ * Returns the unsubscribe.
+ */
+function onFonts(fn: () => void): () => void {
+  const fonts = typeof document === "undefined" ? undefined : document.fonts;
+  if (!fonts) return () => {};
+  let live = true;
+  const run = () => { if (live) fn(); };
+  void fonts.ready.then(run);
+  fonts.addEventListener("loadingdone", run);
+  return () => { live = false; fonts.removeEventListener("loadingdone", run); };
+}
+
+/** Forget the measurements so the next fit takes them again, and fit the last frame now (a paused reel paints no more). */
+function remeasure(map: mapboxgl.Map, pins: Iterable<Pin>, last: { frame: ReelFrame; pins: Pin[] } | null) {
+  for (const p of pins) p.natural = 0;
+  geometry.delete(map); // the HUD and the logo may have changed size too
+  if (last) fit(map, last.frame, last.pins);
+}
+
+/**
  * Keep shown labels honest and inside the frame (lib/reel/pin-place.ts): reads first, then
  * writes. Runs every paint, so it holds while the camera moves.
  */
@@ -69,7 +91,7 @@ function fit(map: mapboxgl.Map, frame: ReelFrame, pins: Pin[]) {
   if (!pins.length) return;
   const geo = geometryOf(map, frame);
   // The name is overflow-hidden, so its scrollWidth is its full width even while shortened.
-  // Measured once, the first paint the pin shows (until then it may not be laid out).
+  // Measured the first paint the pin shows (until then it may not be laid out), and again when fonts arrive.
   for (const p of pins) if (!p.natural) {
     p.markW = p.mark?.offsetWidth ?? 0;
     p.natural = p.name.scrollWidth + p.markW;
@@ -105,7 +127,8 @@ export function createBeatPins(map: mapboxgl.Map, beats: Beat[]): ReelPins {
     // A landmark's text sits left of its dot, the others' right, until an edge says otherwise.
     pins.set(b.id, pin(map, b.text, KIND_CLASS[b.kind] ?? "", b.lng, b.lat, { unverified: b.unverified, prefer: b.kind === "landmark" ? "left" : "right" }));
   }
-  let shown = new Set<string>();
+  let shown = new Set<string>(), last: { frame: ReelFrame; pins: Pin[] } | null = null;
+  const offFonts = onFonts(() => remeasure(map, pins.values(), last));
   return {
     paint(frame) {
       const next = new Set<string>(), visible: Pin[] = [];
@@ -116,10 +139,10 @@ export function createBeatPins(map: mapboxgl.Map, beats: Beat[]): ReelPins {
         next.add(l.beatId); visible.push(p);
       }
       for (const id of shown) if (!next.has(id)) { const p = pins.get(id); if (p) p.inner.style.opacity = "0"; }
-      shown = next;
+      shown = next; last = { frame, pins: visible };
       fit(map, frame, visible);
     },
-    remove() { for (const p of pins.values()) p.marker.remove(); pins.clear(); },
+    remove() { offFonts(); for (const p of pins.values()) p.marker.remove(); pins.clear(); },
   };
 }
 
@@ -131,7 +154,8 @@ type Peak = { name: string; ele: number | null; lat: number; lng: number };
  */
 export function createPeakPins(map: mapboxgl.Map, top: TrackPoint): ReelPins {
   let pins: Pin[] = [];
-  let dead = false, lastOpacity = "";
+  let dead = false, lastOpacity = "", last: { frame: ReelFrame; pins: Pin[] } | null = null;
+  const offFonts = onFonts(() => remeasure(map, pins, last));
   fetch(`/api/peaks?lat=${top.lat.toFixed(4)}&lng=${top.lng.toFixed(4)}`)
     .then((r) => (r.ok ? r.json() : null))
     .then((j: { peaks?: Peak[] } | null) => {
@@ -147,8 +171,9 @@ export function createPeakPins(map: mapboxgl.Map, top: TrackPoint): ReelPins {
     paint(frame) {
       lastOpacity = String(frame.hudOpacity * Math.min(1, Math.max(0, (frame.progress - 0.86) / 0.06)));
       for (const p of pins) p.inner.style.opacity = lastOpacity;
-      if (lastOpacity !== "0") fit(map, frame, pins);
+      last = lastOpacity !== "0" ? { frame, pins } : null;
+      if (last) fit(map, frame, pins);
     },
-    remove() { dead = true; for (const p of pins) p.marker.remove(); pins = []; },
+    remove() { dead = true; offFonts(); for (const p of pins) p.marker.remove(); pins = []; },
   };
 }

@@ -102,6 +102,30 @@ describe("useStudio", () => {
     s().dropTrip("2"); expect(s().draft!.id).toBe("1"); expect(s().dirty).toBe(true);
     s().dropTrip("1"); expect(s().draft).toBeNull(); expect(s().dirty).toBe(false); expect(s().trips).toHaveLength(0);
   });
+  it("dropTrip on the open trip resets like any trip change: stops play, ends per-trip work, drops a parked prompt", () => {
+    const t = saved(); s().setTrips([t]); s().selectTrip(t); s().patch({ title: "y" }); s().setPlaying(true); s().guarded(() => {});
+    const at = s().opened; s().dropTrip("1");
+    expect(s()).toMatchObject({ draft: null, dirty: false, playing: false, pendingNav: null, selectedMarker: null, addMode: false });
+    expect(s().opened).toBe(at + 1);
+    // Photos that finish uploading for the deleted trip land nowhere, not on the next draft.
+    s().newTrip(); expect(s().addPhotos([{ url: "https://x/a.jpg" }], at)).toBeNull();
+  });
+  it("markSaved keeps a publish switch flipped while the save was in flight", () => {
+    s().newTrip(); s().patch({ title: "x" }); const from = s().draft, at = s().opened;
+    s().patch({ published: true }); s().markSaved({ ...saved(), published: false }, from, at);
+    expect(s().draft!.published).toBe(true); expect(s().dirty).toBe(true);
+    const now = s().draft; s().markSaved({ ...saved(), published: true }, now, at); expect(s().draft!.published).toBe(true); expect(s().dirty).toBe(false);
+  });
+  it("drops a parked unsaved-changes prompt once nothing is unsaved: after Save, a trip switch or a delete", () => {
+    const park = () => { s().patch({ title: "z" }); s().guarded(() => {}); expect(s().pendingNav).not.toBeNull(); };
+    s().newTrip(); park(); s().markSaved(saved(), s().draft, s().opened); expect(s().pendingNav).toBeNull();
+    park(); s().selectTrip({ ...saved(), id: "2" }); expect(s().pendingNav).toBeNull();
+    park(); s().newTrip(); expect(s().pendingNav).toBeNull();
+    park(); s().loadDemo(); expect(s().pendingNav).toBeNull();
+    s().selectTrip(saved()); park(); s().dropTrip("1"); expect(s().pendingNav).toBeNull();
+    // An edit typed during the save keeps the draft unsaved, so the prompt stays.
+    s().newTrip(); park(); const from = s().draft; s().patch({ region: "r" }); s().markSaved(saved(), from, s().opened); expect(s().pendingNav).not.toBeNull();
+  });
   it("ignores removing a marker that does not exist", () => {
     s().removeMarker(0); expect(s().draft).toBeNull();
     s().newTrip(); s().addMarker(mk("A")); s().selectMarker(0); useStudio.setState({ dirty: false });

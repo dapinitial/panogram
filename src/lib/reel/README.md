@@ -27,7 +27,11 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
 3. **timeline** (`timeline.ts`): `buildTimeline` works everything out once, including the photo
    holds (`pacing.ts`, `cards.ts`), the light (`sky.ts`, or the real sun via `clock.ts` and
    `src/lib/sun.ts` when a date and both times are entered) and the camera (`camera.ts`). It returns
-   the length, the beats with their times (the Studio's timeline ticks) and `frame(t)`.
+   the length, the beats with their times (the Studio's timeline ticks) and `frame(t)`. Photo cards
+   and captions fade in by time once their place is reached (progress stops at the top, so a fade by
+   progress would hide one there). Without a time zone from the editor, the real sun's zone is guessed
+   once from where the route starts (`utcOffsetMin` in `clock.ts`, also what the Studio shows): whole
+   hours by longitude, with no daylight saving, so it can be an hour out.
 4. **frame** (`ReelFrame` in `types.ts`): everything on screen at second `t`. It is the one hand-over
    between the two halves: everything the film shows about the trip reaches the renderer in a
    `ReelFrame`. Two things come from elsewhere: the deployment's logo (`BRAND` in `src/lib/brand.ts`)
@@ -61,9 +65,19 @@ route (trip.route) ─► track ─► beats ─► timeline ─► frame(t) ─
 
 1. **Everything is a function of time.** What is on screen at second `t` comes from `frame(t)` and
    nothing else: no animation timers, no CSS animations that run on their own, no state carried from
-   the previous frame. Two small exceptions: the loading cover's bar (not part of the film) and a
-   0.15 s opacity transition on terrain labels (`.reel-pin`), which softens their fades in playback.
-   Playing, scrubbing and frame-by-frame export then always agree.
+   the previous frame. `frame` takes any number: one that is not finite (NaN, ±Infinity) shows the
+   first frame. The exceptions, each small and none of them about the trip:
+   - the loading cover's bar (not part of the film);
+   - a 0.15 s opacity transition on terrain labels (`.reel-pin`), which softens their fades in playback;
+   - the snow and rain (`setWeather` in `src/components/reel/reel-map.ts`): Mapbox's own particles,
+     which move on the map's clock, not the reel's. **Exported frames with weather are not
+     reproducible frame for frame**: two exports of the same instant show different flakes or drops;
+   - which side of its dot a label sits on (`ReelPins.ts`): `pin-place.ts` keeps the side the label
+     had on the previous paint unless it no longer fits, so a label does not flip back and forth.
+     Scrubbing straight to an instant can put a label on the other side from playing up to it. Labels
+     are measured again when web fonts arrive, so the unverified mark always fits whole.
+
+   Playing, scrubbing and frame-by-frame export otherwise always agree.
 2. **The safety rail** (`CLAUDE.md` protocol 9). A marker whose type is safety-critical
    (`safetyCritical` in `src/lib/trip-poi.ts`) is flagged `unverified` on all its beats. Its label
    carries the word "unverified" in its own element, which is never shortened; if the whole mark

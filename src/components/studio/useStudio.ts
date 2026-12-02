@@ -35,7 +35,7 @@ export type StudioState = {
   setTrips(t: Trip[]): void; patch(p: Partial<Draft>): void; patchFly(p: Partial<FlyConfig>): void; patchReel(p: Partial<ReelConfig>): void;
   patchMarker(i: number, p: Partial<TripMarker>): void; addMarker(m: TripMarker): void; removeMarker(i: number): void;
   applyImport(plot: AtlasPlot): void;
-  addPhotos(photos: GeoPhoto[], openedAt: number, marker?: number): { placed: number } | null;
+  addPhotos(photos: GeoPhoto[], openedAt: number, to?: PhotoTo): { placed: number } | null;
   movePhoto(from: PhotoFrom, to: PhotoTo, at?: number): boolean; removePhoto(from: PhotoFrom): void;
   guarded(fn: () => void): void; confirmNav(): void; cancelNav(): void;
   selectTrip(t: Trip): void; newTrip(): void; loadDemo(): void;
@@ -79,8 +79,8 @@ const withCaption = (m: TripMarker): TripMarker => {
   return c ? { ...rest, caption: c } : rest;
 };
 
-// What opening a different draft resets; `view` is kept so the editor stays where it was.
-const FRESH = { dirty: false, error: "", addMode: false, selectedMarker: null, playing: false } as const;
+// What opening a different draft (or closing a deleted one) resets; `view` is kept so the editor stays where it was.
+const FRESH = { dirty: false, error: "", addMode: false, selectedMarker: null, playing: false, pendingNav: null } as const;
 const fresh = (s: StudioState) => ({ ...FRESH, opened: s.opened + 1 });
 
 export const useStudio = create<StudioState>()((set, get) => {
@@ -142,10 +142,10 @@ export const useStudio = create<StudioState>()((set, get) => {
 
     // Photos finished uploading. `openedAt` is `opened` when they were dropped: if another trip (or none)
     // is open now they belong to the trip they were dropped on, so nothing is written and null comes back.
-    addPhotos: (photos, openedAt, marker) => {
+    addPhotos: (photos, openedAt, to) => {
       const s = get(), d = s.draft;
       if (!d || s.opened !== openedAt || !photos.length) return null;
-      const r = photo.addPhotos(d, photos, marker);
+      const r = photo.addPhotos(d, photos, to);
       applyPhotos(r);
       return { placed: r.placed };
     },
@@ -183,20 +183,15 @@ export const useStudio = create<StudioState>()((set, get) => {
     // is cleared only when the draft is still the one the save started from.
     // `openedAt` is `opened` when the save started: if another trip (or none) is open now, the server's
     // id/slug/published belong to the trip that was saved, not to this draft, so only the list changes.
+    // A publish switch flipped meanwhile is the editor's newer choice; a parked prompt goes once all is saved.
     markSaved: (saved, savedFrom, openedAt) => set((s) => {
       const trips = [saved, ...s.trips.filter((t) => t.id !== saved.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       if (!s.draft || s.opened !== openedAt) return { trips, busy: false };
-      return {
-        trips, busy: false,
-        draft: { ...s.draft, id: saved.id, slug: saved.slug, published: saved.published },
-        dirty: s.draft === savedFrom ? false : s.dirty,
-      };
+      const published = s.draft.published === savedFrom?.published ? saved.published : s.draft.published;
+      return { trips, busy: false, draft: { ...s.draft, id: saved.id, slug: saved.slug, published }, ...(s.draft === savedFrom ? { dirty: false, pendingNav: null } : {}) };
     }),
-    // After a delete: the list drops the trip and, if it was the open one, the editor closes clean.
-    dropTrip: (id) => set((s) => ({
-      trips: s.trips.filter((t) => t.id !== id),
-      ...(s.draft?.id === id ? { draft: null, dirty: false } : {}),
-    })),
+    // After a delete: the list drops the trip and, if it was the open one, the editor closes as on any trip change.
+    dropTrip: (id) => set((s) => ({ trips: s.trips.filter((t) => t.id !== id), ...(s.draft?.id === id ? { ...fresh(s), draft: null } : {}) })),
     setTeam: (editors, invites) => set({ editors, invites }),
   };
 });

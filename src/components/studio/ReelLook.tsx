@@ -1,7 +1,7 @@
 "use client";
 
 import type { IntroLevel } from "@/lib/fly-tour";
-import { hasRealDay, utcOffsetMin } from "@/lib/reel/clock";
+import { hasRealDay, overnightNote, utcOffsetMin } from "@/lib/reel/clock";
 import { LONG_REEL_S } from "@/lib/reel/timeline";
 import { REEL_DEFAULTS, type ReelConfig, type ReelStory } from "@/lib/reel/types";
 import { Field, Pills, Stat, Toggle } from "./controls";
@@ -48,7 +48,7 @@ export default function ReelLook({ info }: { info: ReelInfo | null }) {
   // The same zone the reel uses: the editor's, or the one guess from where the route starts.
   const zoneMin = utcOffsetMin(r, draft.route.flat()[0]?.lng);
   const realDay = hasRealDay(r);
-  const missing = missingTime(r);
+  const missing = missingTime(r), overnight = overnightNote(r);
   const beats = info?.beats.filter((b) => !b.id.startsWith("placeholder-")).length;
   const long = !!info && info.totalS > LONG_REEL_S;
 
@@ -74,6 +74,7 @@ export default function ReelLook({ info }: { info: ReelInfo | null }) {
       <Field label="Top-out time"><input type="time" value={r.summitClock ?? ""} onChange={text("summitClock")} /></Field>
     </div>
     {missing && <p className="st-warn">{missing}</p>}
+    {overnight && <p className="st-hint">{overnight}</p>}
     {r.date && !r.startClock && !r.summitClock && <p className="st-hint">With the date, enter both times to light the reel by the real sun.</p>}
     <Field label="Time zone of the mountain">
       <select className="st-select" value={zoneMin} onChange={(e) => patchReel({ utcOffsetMin: Number(e.target.value) })}>

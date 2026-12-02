@@ -115,7 +115,7 @@ export default function TripReelImpl(props: TripReelProps) {
         if (ph.now() !== painted || dirty.current) paint(ph.now());
       } catch (e) {
         if (!warned) { warned = true; console.warn("[reel] paint", e); } // once, not every frame; it tries again when time moves
-        painted = ph.now();
+        painted = ph.now(); dirty.current = false; // not again every frame for the same instant
       }
     };
     // Mapbox's own "idle", or the timeout: a slow tile must not hold the film forever.
@@ -158,8 +158,8 @@ export default function TripReelImpl(props: TripReelProps) {
       w.__reel = {
         get totalS() { return timelineRef.current?.totalS ?? 0; },
         frame: async (t: number) => {
-          // A map that never loads (bad token, no WebGL) must not hang the capture script.
-          const ok = await Promise.race([loaded.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30000))]);
+          // A map that never loads (bad token, no WebGL) must not hang the capture script. Fonts first: labels are measured in them.
+          const ok = await Promise.race([Promise.all([loaded, document.fonts.ready]).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30000))]);
           if (!ok || dead) return false;
           playheadRef.current.seek(Math.min(Math.max(t, 0), timelineRef.current?.totalS ?? 0));
           paint(playheadRef.current.now());
@@ -209,7 +209,7 @@ export default function TripReelImpl(props: TripReelProps) {
       <div className="reel-map" ref={box} />
       <ReelOverlay ref={overlay} track={track} title={props.title} region={props.region} kicker={config.kicker?.trim() ?? ""}
         units={config.units ?? REEL_DEFAULTS.units} topWord={summitMarked ? "Summit" : "High point"} oneWay={span !== "full"}
-        logoUrl={BRAND.logoUrl} covered={covered} confetti={config.confetti ?? REEL_DEFAULTS.confetti} steppable={mode !== "export" && !playing} />
+        logoUrl={BRAND.logoUrl} covered={covered && !err} confetti={config.confetti ?? REEL_DEFAULTS.confetti} steppable={mode !== "export" && !playing} />
       {embed && !selfPlaying && !covered && <span className="reel-play" aria-hidden="true"><span>▶</span></span>}
       {err && <p className="reel-note">{err}</p>}
     </div>
