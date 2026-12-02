@@ -51,7 +51,7 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   // the arrows, Home and End move between its rows.
   const menuKeys = (e: React.KeyboardEvent) => {
     if (!menu) return;
-    if (e.key === "Escape") { closeMenu(); return; }
+    if (e.key === "Escape") { e.preventDefault(); closeMenu(); return; } // handled: an open sheet stays open (useSheet)
     if (e.key === "Tab") { setMenu(false); return; }
     const items = Array.from(switchRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
     const at = items.indexOf(document.activeElement as HTMLElement);

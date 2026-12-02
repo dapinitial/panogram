@@ -52,7 +52,7 @@ export default function TripsSection() {
     {trips.length === 0 && <p className="st-hint">No trips yet — create one.</p>}
 
     {draft?.id && !confirmDel && (
-      <button type="button" className="st-btn is-danger" onClick={() => setConfirmDel(true)}>Delete trip</button>
+      <button type="button" className="st-btn is-danger st-trip-del" onClick={() => setConfirmDel(true)}>Delete trip</button>
     )}
     {draft?.id && confirmDel && (
       <div className="st-confirm" role="alertdialog">

@@ -78,6 +78,9 @@ export default function TripReelImpl(props: TripReelProps) {
       else console.warn("[reel]", (e as { error?: unknown }).error);
     });
     map.on("resize", () => { dirty.current = true; });
+    // Mapbox follows the window only; the Studio's frame also changes size on its own (a phone's sheet opening).
+    const sized = new ResizeObserver(() => map.resize());
+    sized.observe(box.current);
 
     let ready = false, warmed = exportMode, dead = false, raf = 0, last = 0, painted = NaN, wasPlaying = false, warned = false;
     const peaks = createPeakPins(map, track.points.reduce((a, b) => (b.eleM > a.eleM ? b : a)));
@@ -171,7 +174,7 @@ export default function TripReelImpl(props: TripReelProps) {
     }
 
     return () => {
-      dead = true; cancelAnimationFrame(raf);
+      dead = true; cancelAnimationFrame(raf); sized.disconnect();
       peaks.remove(); beatPins.current?.remove(); beatPins.current = null;
       if (exportMode) delete w.__reel;
       liveMap.current = null; setLoadedMap(null);

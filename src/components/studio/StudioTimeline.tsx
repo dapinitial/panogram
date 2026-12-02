@@ -48,6 +48,12 @@ export function captionWords(beats: TimedBeat[], totalS: number): CaptionWords[]
   return kept.sort((a, b) => a.t - b.t);
 }
 
+// On a short lane (a phone, globals.css) words this close to an end are anchored on that end, not centred on
+// their tick, so they and the unverified mark stay inside the bar.
+const EDGE = 0.15;
+export const captionSide = (t: number, totalS: number): "start" | "end" | undefined =>
+  t < totalS * EDGE ? "start" : t > totalS * (1 - EDGE) ? "end" : undefined;
+
 export default function StudioTimeline({ info, playhead, disabled }: { info: ReelInfo; playhead: Playhead; disabled?: boolean }) {
   const playing = useStudio((s) => s.playing);
   const selected = useStudio((s) => s.selectedMarker);
@@ -131,7 +137,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
       <div className="st-tl-lane">
         <div className="st-tl-caps" aria-hidden="true">
           {captionWords(beats, totalS).map((w) => (
-            <span key={w.id} style={at(w.t)} className={w.unverified ? "is-unverified" : undefined}>
+            <span key={w.id} style={at(w.t)} className={w.unverified ? "is-unverified" : undefined} data-side={captionSide(w.t, totalS)}>
               <b>{w.text}</b>{w.unverified && <i>{"\u00a0·\u00a0unverified"}</i>}
             </span>
           ))}
