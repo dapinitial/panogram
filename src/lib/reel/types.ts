@@ -33,9 +33,11 @@ export const MAX_PHOTOS_PER_MARKER = 8;
  *   fitM === undefined ? zoom : lerp(zoom ?? fitZ, fitZ, fitShare ?? 1), with fitZ = fitZoom(fitM, lat, heightPx)
  * (see camera.ts). Blends between the title and the climb move `fitShare` from 1 to 0.
  * `globeZoom` is set only in the opening: the zoom the reel starts from (INTRO_ZOOM).
+ * `padTop` is a share of the frame's height; `padLeft` the share of the overlay column's left padding
+ * (leftPad, 1 when unset): the fly-by camera's is 0, its head mid-frame as in the fly-by (framePadding).
  */
 export type ReelCamera = {
-  lng: number; lat: number; pitch: number; bearing: number; padTop: number;
+  lng: number; lat: number; pitch: number; bearing: number; padTop: number; padLeft?: number;
   zoom?: number; fitM?: number; globeZoom?: number; fitShare?: number;
 };
 

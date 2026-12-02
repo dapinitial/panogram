@@ -41,6 +41,11 @@ export function leftPad(widthPx: number, heightPx: number): number {
   return pad < 2 ? 0 : pad;
 }
 
+/** The map's padding for a pose in a frame: its share of the height on top, its share of the column's leftPad (all, unset). */
+export function framePadding(cam: ReelCamera, widthPx: number, heightPx: number) {
+  return { top: heightPx * cam.padTop, bottom: 0, left: leftPad(widthPx, heightPx) * (cam.padLeft ?? 1), right: 0 };
+}
+
 /**
  * The title shot: high over the middle of the route, looking from the start towards the top.
  * It fits the track's reach from the start (its farthest point), not the start-to-end distance,
@@ -72,6 +77,7 @@ export function mixPose(a: ReelCamera, b: ReelCamera, u: number): ReelCamera {
   };
   if (zoom !== undefined) out.zoom = zoom;
   if (fitM !== undefined) { out.fitM = fitM; out.fitShare = lerp(share(a), share(b), u); }
+  if (a.padLeft !== undefined || b.padLeft !== undefined) out.padLeft = lerp(a.padLeft ?? 1, b.padLeft ?? 1, u);
   return out;
 }
 

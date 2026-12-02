@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { COLUMN_MIN_PX, columnWidth, leftPad } from "./camera";
+import { COLUMN_MIN_PX, columnWidth, framePadding, leftPad, mixPose } from "./camera";
+import type { ReelCamera } from "./types";
 
 // The wide frame: the overlay's left column (title, HUD, caption) is as wide as a 9:16 frame of
 // the frame's height (at least COLUMN_MIN_PX, never wider than the frame), so the camera moves
@@ -78,5 +79,32 @@ describe("leftPad", () => {
   it("is zero for a frame with no size yet", () => {
     expect(leftPad(0, 0)).toBe(0);
     expect(leftPad(800, 0)).toBe(0);
+  });
+});
+
+// The map's padding for a pose: padTop is a share of the height; the overlay column's left padding applies
+// in full unless the pose says otherwise (the fly-by camera keeps the head mid-frame, as the fly-by does).
+describe("framePadding", () => {
+  const close: ReelCamera = { lng: -97, lat: 19, bearing: 0, pitch: 76, zoom: 14, padTop: 0.56 };
+  it("pads the top by its share and the left by the overlay's column, as the reel's own camera always has", () => {
+    expect(framePadding(close, 1100, 540)).toEqual({ top: 0.56 * 540, bottom: 0, left: 380, right: 0 });
+    expect(framePadding(close, 405, 720)).toEqual({ top: 0.56 * 720, bottom: 0, left: 0, right: 0 });
+  });
+  it("takes only its share of the column's padding when the pose gives one", () => {
+    expect(framePadding({ ...close, padTop: 0, padLeft: 0 }, 1100, 540)).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
+    expect(framePadding({ ...close, padLeft: 0.5 }, 1280, 720).left).toBeCloseTo(202.5, 9);
+  });
+});
+
+describe("mixPose and padLeft", () => {
+  const a: ReelCamera = { lng: -97, lat: 19, bearing: 0, pitch: 70, zoom: 14, padTop: 0.5 };
+  it("leaves padLeft out when neither pose has one (the reel's own camera is unchanged)", () => {
+    expect("padLeft" in mixPose(a, { ...a, pitch: 60 }, 0.5)).toBe(false);
+  });
+  it("blends it from the full column (a pose without one) to the pose's share, so a hand-over never jumps", () => {
+    const b = { ...a, padLeft: 0 };
+    expect(mixPose(a, b, 0).padLeft).toBe(1);
+    expect(mixPose(a, b, 0.25).padLeft).toBeCloseTo(0.75, 12);
+    expect(mixPose(b, a, 1).padLeft).toBe(1);
   });
 });

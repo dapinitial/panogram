@@ -16,8 +16,9 @@ export const FLYBY = {
   summitPitch: 60, summitZoomIn: 0.3, orbitPitchDrop: 13, orbitZoomOut: 2.1,
   // The fly-by settles on the top for 1.1 s, then circles for 11 s; the reel's summit is never shorter.
   settleS: 1.1, orbitS: 11, summitS: 12.1,
-  // The head a little below the middle of the frame, clear of the title and HUD above it (tuned by eye, tall and wide).
-  padTop: 0.3,
+  // The head in the middle of the frame, as the fly-by has it (no padding, top or left): measured side by side
+  // with the embed's fly-by at 1100 x 540 and 1280 x 720, the same ground scale and the same head position.
+  padTop: 0, padLeft: 0,
 } as const;
 
 const STEPS = 400;
@@ -78,7 +79,7 @@ export function flybyCamera(track: Track, flyPitch?: number) {
   const heading = flybyHeading(track), pitch = flybyPitch(flyPitch);
   const climb = (pIn: number): ReelCamera => {
     const p = unit(pIn), pos = pointAt(track, p * track.totalM), bob = Math.sin(p * Math.PI * 4);
-    return { lng: pos.lng, lat: pos.lat, bearing: heading(p), pitch: pitch + bob * FLYBY.bobPitch, zoom: FLYBY.runZoom + bob * FLYBY.bobZoom, padTop: FLYBY.padTop };
+    return { lng: pos.lng, lat: pos.lat, bearing: heading(p), pitch: pitch + bob * FLYBY.bobPitch, zoom: FLYBY.runZoom + bob * FLYBY.bobZoom, padTop: FLYBY.padTop, padLeft: FLYBY.padLeft };
   };
   const end = climb(1), top = FLYBY.runZoom + FLYBY.summitZoomIn;
   const summit = (uIn: number, settleIn: number = FLYBY.settleS / FLYBY.summitS): ReelCamera => {

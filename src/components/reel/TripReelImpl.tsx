@@ -27,8 +27,8 @@ export default function TripReelImpl(props: TripReelProps) {
   const color = props.color || DEFAULT_COLOR;
   const span = config.span ?? REEL_DEFAULTS.span;
   const placeholders = mode === "studio" && !!props.showPlaceholderCards;
-  const track = useMemo(() => buildTrack(route, span), [route, span]);
-  const timeline = useMemo(() => (track ? buildTimeline({ track, markers, config, flyPitch: props.flyPitch, placeholderCards: placeholders }) : null), [track, markers, config, props.flyPitch, placeholders]);
+  const track = useMemo(() => buildTrack(route, span), [route, span]), flyPitch = config.camera === "flyby" ? props.flyPitch : undefined; // the angle moves only the Fly-by camera
+  const timeline = useMemo(() => (track ? buildTimeline({ track, markers, config, flyPitch, placeholderCards: placeholders }) : null), [track, markers, config, flyPitch, placeholders]);
 
   const [ownPlayhead] = useState(createPlayhead);
   const playhead = props.playhead ?? ownPlayhead;

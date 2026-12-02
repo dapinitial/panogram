@@ -1,7 +1,7 @@
 // The reel's map: the hand-built Mapbox style from the night-climb spike, and paintFrame,
 // which draws one ReelFrame on it. No timing lives here: the frame says what to show.
 import type mapboxgl from "mapbox-gl";
-import { fitZoom, leftPad } from "@/lib/reel/camera";
+import { fitZoom, framePadding } from "@/lib/reel/camera";
 import { RAMP_AT, skyAt, type RGB } from "@/lib/reel/sky";
 import type { Track } from "@/lib/reel/track";
 import type { ReelConfig, ReelFrame } from "@/lib/reel/types";
@@ -96,12 +96,13 @@ export function zoomFor(cam: ReelFrame["camera"], heightPx: number): number {
 
 /**
  * Camera options for a frame, shared by painting and by the tile preload. In a frame wider than
- * 9:16 the left padding moves the head out from under the title and HUD (leftPad, camera.ts).
+ * 9:16 the left padding moves the head out from under the title and HUD (leftPad, camera.ts), unless
+ * the pose keeps it mid-frame (the fly-by camera, framePadding).
  */
 export function cameraFor(cam: ReelFrame["camera"], heightPx: number, widthPx: number) {
   return {
     center: [cam.lng, cam.lat] as [number, number], bearing: cam.bearing, pitch: cam.pitch, zoom: zoomFor(cam, heightPx),
-    padding: { top: heightPx * cam.padTop, bottom: 0, left: leftPad(widthPx, heightPx), right: 0 },
+    padding: framePadding(cam, widthPx, heightPx),
   };
 }
 

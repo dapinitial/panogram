@@ -1,8 +1,8 @@
 // Where a reel label goes, so it is honest and whole: a label whose place (its dot) is out of
 // the shot is not drawn, and a safety-critical label's "unverified" mark always lies wholly in
-// the frame and clear of the HUD and the logo. No label's words are drawn over a showing caption.
+// the frame and clear of the HUD and the logo. No label's words are drawn over a showing caption or the HUD's text.
 // The name gives way (ellipsis), the mark never does. Words with no whole place hide, but a dot in
-// the shot stays (protocol 9: a critical pin keeps its dashed ring), unless it is on a showing caption's text.
+// the shot stays (protocol 9: a critical pin keeps its dashed ring), unless it is on that text.
 // On the left of its dot the text reads mark, then name, so if anything is ever cut it is the name.
 
 export type PinSide = "left" | "right";
@@ -23,7 +23,7 @@ export type PinInput = {
   prefer: PinSide; current?: PinSide;
   /** Areas the mark must not sit under (the logo, the HUD), in frame px. */
   avoid?: Rect[];
-  /** Areas the label's words may not cover: a caption while it shows, so nothing is drawn over its mark. A dot under one is hidden too. */
+  /** Areas the label's words may not cover: a caption's text and the HUD's while they show, so nothing is drawn over them. A dot under one is hidden too. */
   clear?: Rect[];
 };
 /** Hidden words: `dot` says whether the dot still shows (its point in the shot and not under anything). */

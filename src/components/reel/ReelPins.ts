@@ -42,10 +42,14 @@ function pin(map: mapboxgl.Map, label: string, cls: string, lng: number, lat: nu
 
 // The frame's size and what an unverified mark must stay clear of (the logo, the HUD, ...), read once
 // per painted frame and shared by the beat pins and the peak pins (both get the same frame object).
-// `clear` is the caption's text while it shows: no label's words may cover it, so its "unverified" mark is never
-// under them, and a dot on it hides.
+// `clear` is the caption's text while it shows, and the HUD's text while it shows: no label's words may cover
+// them (so a caption's "unverified" mark is never under them, and the HUD's figures stay readable), and a dot on
+// them hides. The HUD's text, not its whole box: the box is most of the upper frame, and pins belong there.
 type Geometry = { w: number; h: number; avoid: Rect[]; clear: Rect[] };
 const AVOID = [".reel-brand", ".reel-hud", ".mapboxgl-ctrl-bottom-left", ".mapboxgl-ctrl-bottom-right"];
+// The place and clock line, the big elevation, the gained and walked line, the slope read-out, and the
+// profile's line (a label across it reads as struck through).
+const HUD_TEXT = ".reel-hud > .reel-kicker, .reel-ele, .reel-sub, .reel-profile, .reel-slope";
 const geometry = new WeakMap<mapboxgl.Map, { frame: ReelFrame; geo: Geometry }>();
 function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
   const hit = geometry.get(map);
@@ -58,13 +62,14 @@ function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
   // corners; on the embed page the "Panogram" wordmark is the reel's sibling, drawn over it.
   const els = [...AVOID.map((sel) => reel?.querySelector(sel)), reel?.parentElement?.querySelector(":scope > .embed-brand")];
   for (const el of els) if (el) avoid.push(local(el.getBoundingClientRect()));
-  // The showing caption's text, line by line (its own boxes, not the block's width): one Range read in this
-  // same batch of reads, only on frames where a caption shows.
+  // Text no label's words may cover, by its own tight boxes (not the blocks' widths): the showing caption,
+  // and the HUD's own lines while it shows. One Range read per element, in this same batch of reads.
+  const text = document.createRange();
   const cap = (frame.caption?.opacity ?? 0) > 0 ? reel?.querySelector(".reel-cap") : null;
-  if (cap) {
-    const text = document.createRange();
-    text.selectNodeContents(cap);
-    for (const r of text.getClientRects()) clear.push(local(r));
+  const hud = frame.hudOpacity > 0 ? [...(reel?.querySelectorAll(HUD_TEXT) ?? [])] : [];
+  for (const el of cap ? [cap, ...hud] : hud) {
+    text.selectNodeContents(el);
+    for (const r of text.getClientRects()) if (r.width > 0 && r.height > 0) clear.push(local(r));
   }
   const geo = { w: box.clientWidth, h: box.clientHeight, avoid, clear };
   geometry.set(map, { frame, geo });

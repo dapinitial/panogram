@@ -87,6 +87,14 @@ describe("flybyPitch", () => {
 });
 
 describe("flybyCamera", () => {
+  it("frames the head as the fly-by does: in the middle of the frame, with no padding, climbing and circling", () => {
+    const cam = flybyCamera(ramp, undefined);
+    for (const c of [cam.climb(0), cam.climb(0.5), cam.climb(1), cam.summit(0), cam.summit(0.5), cam.summit(1)]) {
+      expect(c.padTop).toBe(0);
+      expect(c.padLeft).toBe(0);
+    }
+  });
+
   it("rides over the head along the direction of travel, at the trip's angle with the gentle bob", () => {
     const cam = flybyCamera(ramp, 50);
     for (const p of [0, 0.25, 0.5, 1]) {

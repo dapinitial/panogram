@@ -52,13 +52,15 @@ columns as wide as a 9:16 frame of the frame's height, at least 380 px and never
 the left, photo card and logo on the right. The floor keeps type readable in the snippet's 540 px
 iframe; the safety marks (a caption's dashed amber, the card's tag) never go under 9 px either.
 At 9:16 and narrower both columns are the whole frame, so the tall reel is unchanged; wider, the
-camera pads its left side (`leftPad`, none under 2 px) so the head of the route sits in the open part of the frame.
+camera pads its left side (`leftPad`, none under 2 px) so the head of the route sits in the open part of the frame
+(the Close camera; the Fly-by camera keeps the head mid-frame, as the fly-by does: `padLeft` 0, `framePadding`).
 In every shape, tall included, the pins keep a safety label's "unverified" mark clear of the HUD, the
 brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`). Two more rules
-(`pin-place.ts`): while a caption shows, no label's words lie on its text (`clear`, the text's own line boxes), and
-whenever a label's words hide, for any reason, its dot stays (a critical one as its dashed amber ring) unless its point
-is out of the shot or on a showing caption's text. An ordinary label's words and dot may still lie in the HUD's
-empty parts, by the logo and the corners.
+(`pin-place.ts`): while a caption shows, no label's words lie on its text, and while the HUD shows, none lie on the
+HUD's own text (place and clock, the big elevation, gained and walked, the profile's line, the slope): `clear`, the
+text's own boxes, never the HUD's whole box, which is most of the upper frame. Whenever a label's words hide, for any
+reason, its dot stays (a critical one as its dashed amber ring) unless its point is out of the shot or on that text.
+An ordinary label's words and dot may still lie in the HUD's empty parts, by the logo and the corners.
 
 ## Two cameras
 
@@ -66,7 +68,9 @@ The reel has two cameras, chosen per trip (`camera` in `ReelConfig`, the Look pa
 **Close** (no key, `camera.ts`): low, near the horizon, close behind the climber. **Fly-by** (`"flyby"`,
 `camera-flyby.ts`): the fly-by's own flight from `src/lib/fly-tour.ts`, a steep bird's-eye chase over the head at the
 trip's angle (`fly.pitch`, handed to `buildTimeline` as `flyPitch`, never copied into `fly.reel`), then one slow
-circle above the top that pulls back (the summit phase lasts at least the fly-by's 12.1 s). The opening and title are
+circle above the top that pulls back (the summit phase lasts at least the fly-by's 12.1 s). Its framing is the
+fly-by's: the same zoom in every frame shape, and the head in the middle of the frame, with no padding (measured side
+by side with the embed's fly-by at 1100 x 540 and 1280 x 720). The opening and title are
 the same for both. **A camera is stateless**: its pose is a function of progress (and the summit's share of time)
 alone. The fly-by smooths its bearing with a running filter; here the heading is a table worked out once from the
 track (`flybyHeading`), so scrubbing and the out-of-order export see what playing sees. Both cameras carry the same
