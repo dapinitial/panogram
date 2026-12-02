@@ -1,0 +1,26 @@
+import { notFound } from "next/navigation";
+import TripReel from "@/components/reel/TripReel";
+import { FEATURED, featuredPlot } from "@/lib/featured";
+import type { ReelConfig } from "@/lib/reel/types";
+
+// Dev-only harness for the reel player, on the same Pico de Orizaba route as the spike at
+// /lab/climb so the two can be compared like for like. It 404s in production.
+// ?export=1 → the bare export frame (window.__reel.frame(t)); ?wx=snow|rain → weather.
+export const metadata = { title: "Reel — lab", robots: { index: false } };
+
+export default async function ReelLabPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  if (process.env.NODE_ENV === "production") notFound();
+  const q = await searchParams;
+  const f = FEATURED[0], plot = featuredPlot(f);
+  const exportMode = q.export === "1";
+  const weather = q.wx === "snow" || q.wx === "rain" ? q.wx : undefined;
+  const config: ReelConfig = { story: "alpine-start", startClock: "01:00", summitClock: "07:05", ...(weather && { weather }) };
+  return (
+    <div className={"reel-lab" + (exportMode ? " reel-lab--export" : "")}>
+      <div className="reel-lab-frame">
+        <TripReel mode={exportMode ? "export" : "embed"} route={plot.route} markers={plot.markers}
+          title={plot.title.split(" — ")[0]} region={f.region} color={plot.color ?? ""} config={config} />
+      </div>
+    </div>
+  );
+}

@@ -1596,3 +1596,66 @@ a.who:hover .handle { color: var(--ink); }
 .sm.is-quiet .sm-top { opacity: 0.35; }
 @media (max-width: 1000px) { .sm-inspector { width: 280px; } .sm-meta { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sm-glass { transition: none; } }
+
+/* ── Reel player (src/components/reel/) — ported from the spike's .climb-* block. Overlay sizes in container units so it holds in any frame. ── */
+.reel { position: relative; width: 100%; height: 100%; overflow: hidden; background: #02030a; container-type: size; color: #fff; }
+.reel--embed { cursor: pointer; }
+/* two classes: must out-rank mapbox-gl.css's `.mapboxgl-map { position: relative }` or the canvas collapses to 300px */
+.reel .reel-map { position: absolute; inset: 0; }
+.reel-note { position: absolute; inset: auto 0 12px; margin: 0; text-align: center; color: #9595b0; font: 13px var(--font-m); }
+.reel-unavailable { display: grid; place-items: center; padding: 8cqw; text-align: center; color: #9595b0; font: 13px/1.5 var(--font-m); }
+.reel-hud, .reel-hero { position: absolute; left: 6cqw; right: 6cqw; color: #fff; pointer-events: none; text-shadow: 0 1px 14px rgba(2, 4, 16, 0.6); }
+.reel-hud { top: 8.5cqh; font-family: var(--font-m); }
+.reel-hero { top: 6.5cqh; }
+.reel-kicker { font: 500 2.6cqw var(--font-m); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.86; }
+.reel-clock { margin-left: 1.6cqw; color: var(--reel-accent); font-variant-numeric: tabular-nums; }
+.reel-hero h1 { font: 700 10.5cqw/0.98 var(--font-d); letter-spacing: -0.02em; margin: 1.6cqw 0 3.4cqw; text-wrap: balance; }
+.reel-hero dl { display: grid; gap: 1.6cqw; margin: 0; font-family: var(--font-m); }
+.reel-hero dt { font-size: 2.4cqw; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
+.reel-hero dd { margin: 0; font-size: 5.4cqw; font-weight: 700; font-variant-numeric: tabular-nums; }
+.reel-hero dd small { font-size: 0.42em; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; }
+.reel-ele { font-size: 12cqw; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; margin: 1.2cqw 0 1.6cqw; transform-origin: 0 70%; }
+.reel-ele small { font-size: 0.4em; font-weight: 500; margin-left: 0.4em; opacity: 0.82; }
+.reel-sub { font-size: 2.6cqw; letter-spacing: 0.08em; text-transform: uppercase; }
+.reel-sub b { color: var(--reel-accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.reel-row { display: flex; align-items: flex-end; gap: 5cqw; margin-top: 3.4cqw; }
+.reel-profile { display: block; width: 60cqw; height: 9cqw; overflow: visible; flex: none; }
+.reel-profile path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.reel-profile-base { stroke: rgba(255, 255, 255, 0.45); stroke-width: 1; }
+.reel-profile-done { stroke: var(--reel-accent); stroke-width: 2; }
+.reel-profile-dot { fill: var(--reel-accent); }
+.reel-slope { display: grid; gap: 0.4cqw; font-size: 2.3cqw; letter-spacing: 0.12em; text-transform: uppercase; }
+.reel-slope span { opacity: 0.8; }
+.reel-slope b { font-size: 5.6cqw; font-weight: 700; line-height: 1; color: var(--reel-accent); font-variant-numeric: tabular-nums; }
+.reel-cap { margin-top: 3.2cqw; font-size: 2.7cqw; letter-spacing: 0.1em; text-transform: uppercase; color: var(--reel-accent); will-change: opacity, transform; }
+.reel-card { position: absolute; right: 5cqw; bottom: 8cqh; width: 40cqw; aspect-ratio: 3 / 2; padding: 1.3cqw; background: #f6f3ea; box-shadow: 0 2.4cqw 6cqw rgba(0, 0, 0, 0.5); transform-origin: 70% 60%; pointer-events: none; will-change: opacity, transform; }
+.reel-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.reel-card span { display: grid; place-items: center; width: 100%; height: 100%; background: repeating-linear-gradient(135deg, #cfd6e4 0 2cqw, #c2cadb 2cqw 4cqw); color: #3a4258; font: 600 2.3cqw var(--font-m); letter-spacing: 0.12em; text-transform: uppercase; }
+.reel-card [hidden] { display: none; }
+.reel-pin { display: flex; align-items: center; gap: 6px; color: #fff; font: 600 11px var(--font-m); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 8px rgba(2, 4, 16, 0.85); pointer-events: none; transition: opacity 0.15s linear; }
+.reel-pin i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(5, 6, 10, 0.35); flex: none; }
+.reel-pin--peak, .reel-pin--far { flex-direction: row-reverse; }
+.reel-pin--label i { background: var(--reel-accent); }
+/* Safety rail (protocol 9): the same dashed amber as .plot-pin.is-critical; the text says "unverified". */
+.reel-pin.is-unverified i { width: 10px; height: 10px; background: transparent; border: 2px dashed #ffcd64; box-shadow: none; }
+.reel-pin.is-unverified span { color: #ffcd64; }
+.reel-brand { position: absolute; top: 3cqh; right: 5cqw; width: 19cqw; height: auto; z-index: 3; opacity: 0.95; pointer-events: none; filter: drop-shadow(0 0.4cqw 1.2cqw rgba(0, 0, 0, 0.55)); }
+.reel-confetti { position: absolute; left: 50%; top: 42cqh; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.reel-confetti i { position: absolute; width: 1.6cqw; height: 0.9cqw; border-radius: 0.2cqw; will-change: transform, opacity; }
+.reel-confetti-0 { background: var(--reel-accent); }
+.reel-confetti-1 { background: #fff1c2; }
+.reel-confetti-2 { background: #ffb59c; }
+.reel-play { position: absolute; left: 50%; top: 50%; z-index: 4; width: 16cqw; height: 16cqw; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(5, 6, 10, 0.45); backdrop-filter: blur(8px); color: #fff; font-size: 5cqw; cursor: pointer; }
+.reel-play:focus-visible { outline: 2px solid var(--reel-accent); outline-offset: 3px; }
+.reel-play span { margin-left: 0.8cqw; }
+.reel-cover { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 3cqw; background: #05060a; color: #9595b0; font: 500 2.6cqw var(--font-m); letter-spacing: 0.14em; text-transform: uppercase; transition: opacity 0.9s ease; }
+.reel-cover.is-off { opacity: 0; pointer-events: none; }
+.reel-cover i { display: block; width: 34cqw; height: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; border-radius: 2px; }
+.reel-cover i span { display: block; width: 40%; height: 100%; background: var(--reel-accent); animation: reel-load 1.1s ease-in-out infinite; }
+@keyframes reel-load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .reel-cover i span { animation: none; width: 100%; opacity: 0.5; } }
+/* The dev-only harness at /lab/reel: a 9:16 frame centred on the page, or the bare frame for export. */
+.reel-lab { position: fixed; inset: 0; z-index: 60; background: #05060a; display: grid; grid-template-rows: minmax(0, 1fr); justify-items: center; padding: 10px; }
+.reel-lab-frame { height: 100%; aspect-ratio: 9 / 16; max-width: 100%; border-radius: 14px; overflow: hidden; }
+.reel-lab--export { padding: 0; }
+.reel-lab--export .reel-lab-frame { width: 100%; aspect-ratio: auto; border-radius: 0; }

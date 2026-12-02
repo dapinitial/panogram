@@ -1,0 +1,190 @@
+"use client";
+
+// The reel's map lifecycle and its one animation loop. Every instant is timeline.frame(t);
+// this file only decides which t to show and hands the frame to the map, the pins and the
+// overlay. Playing, scrubbing and frame-by-frame export all go through the same paint.
+import { useEffect, useMemo, useRef, useState } from "react";
+import mapboxgl from "mapbox-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
+import { BRAND } from "@/lib/brand";
+import { distanceM } from "@/lib/geo";
+import { ON_ROUTE_M } from "@/lib/reel/beats";
+import { createPlayhead } from "@/lib/reel/playhead";
+import { buildTimeline } from "@/lib/reel/timeline";
+import { buildTrack } from "@/lib/reel/track";
+import { REEL_DEFAULTS } from "@/lib/reel/types";
+import { cameraFor, createPaintContext, paintFrame, reelStyle, setRouteColor, setWeather } from "./reel-map";
+import ReelOverlay, { type ReelOverlayHandle } from "./ReelOverlay";
+import { createBeatPins, createPeakPins, type ReelPins } from "./ReelPins";
+import type { TripReelProps } from "./TripReel";
+
+const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+const DEFAULT_COLOR = "#c8ff5c"; // the brand lime, when a trip has no colour
+const PRELOAD_POSES = 16;
+
+export default function TripReelImpl(props: TripReelProps) {
+  const { route, markers, config, mode } = props;
+  const color = props.color || DEFAULT_COLOR;
+  const span = config.span ?? REEL_DEFAULTS.span;
+  const placeholders = mode === "studio" && !!props.showPlaceholderCards;
+  const track = useMemo(() => buildTrack(route, span), [route, span]);
+  const timeline = useMemo(() => (track ? buildTimeline({ track, markers, config, placeholderCards: placeholders }) : null), [track, markers, config, placeholders]);
+
+  const [ownPlayhead] = useState(createPlayhead);
+  const playhead = props.playhead ?? ownPlayhead;
+  const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [selfPlaying, setSelfPlaying] = useState(mode === "embed" && !reduced);
+  const playing = mode === "studio" ? !!props.playing : mode === "embed" && selfPlaying;
+  const [covered, setCovered] = useState(mode !== "export"); // lifts once the first frame's tiles are in
+  const [loadedMap, setLoadedMap] = useState<mapboxgl.Map | null>(null);
+  const [err, setErr] = useState("");
+
+  const box = useRef<HTMLDivElement>(null), frameEl = useRef<HTMLDivElement>(null);
+  const overlay = useRef<ReelOverlayHandle>(null), beatPins = useRef<ReelPins | null>(null);
+  const ctx = useRef(createPaintContext(true));
+  const dirty = useRef(true); // repaint the current instant even though t has not moved
+  const timelineRef = useRef(timeline); useEffect(() => { timelineRef.current = timeline; dirty.current = true; }, [timeline]);
+  const playheadRef = useRef(playhead); useEffect(() => { playheadRef.current = playhead; dirty.current = true; }, [playhead]);
+  const playingRef = useRef(playing); useEffect(() => { playingRef.current = playing; }, [playing]);
+  const colorRef = useRef(color); useEffect(() => { colorRef.current = color; }, [color]);
+  const onEndedRef = useRef(props.onEnded); useEffect(() => { onEndedRef.current = props.onEnded; });
+  const onReadyRef = useRef(props.onReady); useEffect(() => { onReadyRef.current = props.onReady; });
+  const headlamps = config.headlamps ?? REEL_DEFAULTS.headlamps;
+  useEffect(() => { ctx.current.headlamps = headlamps; dirty.current = true; }, [headlamps]);
+
+  useEffect(() => {
+    if (timeline) onReadyRef.current?.({ totalS: timeline.totalS, beats: timeline.beats, phases: timeline.phases });
+  }, [timeline]);
+
+  useEffect(() => {
+    if (!track || !box.current || !TOKEN) return;
+    mapboxgl.accessToken = TOKEN;
+    const exportMode = mode === "export";
+    const start = track.points[0];
+    const map = new mapboxgl.Map({
+      container: box.current, style: reelStyle(track, colorRef.current, exportMode ? 0 : 250),
+      center: [start.lng, start.lat], zoom: 12, pitch: 60, maxPitch: 85,
+      projection: { name: "globe" }, interactive: false, fadeDuration: 0,
+    });
+    map.on("error", (e) => {
+      const status = (e as { error?: { status?: number } }).error?.status;
+      if (status === 401 || status === 403) setErr("Mapbox rejected the token for this origin.");
+      else console.warn("[reel]", (e as { error?: unknown }).error);
+    });
+    map.on("resize", () => { dirty.current = true; });
+
+    let ready = false, warmed = exportMode, dead = false, raf = 0, last = 0, painted = NaN;
+    const peaks = createPeakPins(map, track.points.reduce((a, b) => (b.eleM > a.eleM ? b : a)));
+    const paint = (t: number) => {
+      const tl = timelineRef.current;
+      if (!ready || !tl) return;
+      ctx.current.heightPx = frameEl.current?.clientHeight || 800;
+      const f = tl.frame(t);
+      paintFrame(map, f, ctx.current);
+      beatPins.current?.paint(f); peaks.paint(f); overlay.current?.paint(f);
+      painted = t; dirty.current = false;
+    };
+    const tick = (now: number) => {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      last = now;
+      const tl = timelineRef.current, ph = playheadRef.current;
+      if (warmed && playingRef.current && tl) {
+        const next = ph.now() + dt;
+        if (next >= tl.totalS) {
+          // Embed loops; the Studio holds on the last frame and decides what happens next.
+          ph.seek(mode === "embed" ? next % tl.totalS : tl.totalS);
+          onEndedRef.current?.();
+        } else ph.seek(next);
+      }
+      if (ph.now() !== painted || dirty.current) paint(ph.now());
+      raf = requestAnimationFrame(tick);
+    };
+    // Mapbox's own "idle", or the timeout: a slow tile must not hold the film forever.
+    const settle = (ms: number) => new Promise<void>((res) => {
+      let done = false;
+      const fin = () => { if (!done) { done = true; res(); } };
+      map.once("idle", fin); setTimeout(fin, ms);
+    });
+    // The cover lifts once the FIRST frame's tiles are in; the rest of the reel is then fetched
+    // silently (preloadOnly: load what a camera needs without moving the view), so tiles do not
+    // arrive as visible squares once the camera moves.
+    const warmUp = async () => {
+      await settle(5000);
+      if (dead) return;
+      warmed = true; last = 0;
+      setCovered(false);
+      for (let i = 0; i <= PRELOAD_POSES && !dead; i++) {
+        const tl = timelineRef.current;
+        if (!tl) break;
+        try { map.jumpTo({ ...cameraFor(tl.frame((i / PRELOAD_POSES) * tl.totalS).camera, ctx.current.heightPx), preloadOnly: true }); }
+        catch (e) { console.warn("[reel] preload", e); }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    };
+    const loaded = new Promise<void>((res) => map.on("load", () => {
+      ready = true;
+      setLoadedMap(map);
+      // Reduced motion: the embed waits on the title frame for a tap on Play.
+      if (mode === "embed" && reduced) playheadRef.current.seek(timelineRef.current?.phases.find((p) => p.label === "Title")?.t ?? 0);
+      paint(playheadRef.current.now());
+      raf = requestAnimationFrame(tick);
+      if (!exportMode) void warmUp();
+      res();
+    }));
+
+    // Export: draw the instant t and resolve once its tiles are in and it has painted.
+    const w = window as unknown as { __reel?: unknown };
+    if (exportMode) {
+      w.__reel = {
+        get totalS() { return timelineRef.current?.totalS ?? 0; },
+        frame: async (t: number) => {
+          await loaded;
+          if (dead) return false;
+          playheadRef.current.seek(Math.min(Math.max(t, 0), timelineRef.current?.totalS ?? 0));
+          paint(playheadRef.current.now());
+          await settle(5000);
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return !dead;
+        },
+      };
+    }
+
+    return () => {
+      dead = true; cancelAnimationFrame(raf);
+      peaks.remove(); beatPins.current?.remove(); beatPins.current = null;
+      if (exportMode) delete w.__reel;
+      setLoadedMap(null);
+      map.remove();
+    };
+  }, [track, mode, reduced]);
+
+  // Pins follow the beats, which change with every Studio edit.
+  useEffect(() => {
+    if (!loadedMap || !timeline) return;
+    const pins = createBeatPins(loadedMap, timeline.beats);
+    beatPins.current = pins; dirty.current = true;
+    return () => { pins.remove(); if (beatPins.current === pins) beatPins.current = null; };
+  }, [loadedMap, timeline]);
+
+  // Not gated on isStyleLoaded(): that is false whenever a source is mid-update, all through playback.
+  useEffect(() => { if (loadedMap) setWeather(loadedMap, config.weather); }, [loadedMap, config.weather]);
+  useEffect(() => { if (loadedMap) { setRouteColor(loadedMap, color); dirty.current = true; } }, [loadedMap, color]);
+
+  if (!track || !timeline) return <div className="reel reel-unavailable"><p>This route has no elevation data, so it can&apos;t play as a reel.</p></div>;
+  if (!TOKEN) return <div className="reel"><p className="reel-note">3D needs a Mapbox key (NEXT_PUBLIC_MAPBOX_TOKEN).</p></div>;
+
+  const top = track.points.reduce((a, b) => (b.eleM > a.eleM ? b : a));
+  const summitMarked = markers.some((m) => m.poiType === "summit" && distanceM(m.lat, m.lng, top.lat, top.lng) <= ON_ROUTE_M);
+  const embed = mode === "embed";
+  return (
+    <div ref={frameEl} className={`reel reel--${mode}`} style={{ "--reel-accent": color } as React.CSSProperties}
+      onClick={embed ? () => setSelfPlaying((p) => !p) : undefined}>
+      <div className="reel-map" ref={box} />
+      <ReelOverlay ref={overlay} track={track} title={props.title} region={props.region} kicker={config.kicker?.trim() ?? ""}
+        units={config.units ?? REEL_DEFAULTS.units} topWord={summitMarked ? "Summit" : "High point"} oneWay={span !== "full"}
+        logoUrl={BRAND.logoUrl} covered={covered} confetti={config.confetti ?? REEL_DEFAULTS.confetti} />
+      {embed && !selfPlaying && !covered && <button type="button" className="reel-play" aria-label="Play the reel"><span aria-hidden="true">▶</span></button>}
+      {err && <p className="reel-note">{err}</p>}
+    </div>
+  );
+}

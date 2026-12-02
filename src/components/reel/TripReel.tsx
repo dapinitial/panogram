@@ -1,0 +1,26 @@
+"use client";
+
+// The reel player: a short vertical map film of a trip, drawn frame by frame from the pure
+// timeline in src/lib/reel/. Mapbox touches window and WebGL, so it loads client-only.
+import dynamic from "next/dynamic";
+import type { MapRoutePoint, TripMarker } from "@/lib/db";
+import type { Playhead } from "@/lib/reel/playhead";
+import type { ReelConfig, Timeline } from "@/lib/reel/types";
+
+export type TripReelProps = {
+  route: MapRoutePoint[][]; markers: TripMarker[]; title: string; region: string; color: string;
+  config: ReelConfig; mode: "studio" | "embed" | "export";
+  playhead?: Playhead; playing?: boolean;          // studio mode: the Studio owns time
+  showPlaceholderCards?: boolean;                   // studio only: "Your photo here" at p 0.3 and 0.62 when no marker has photos
+  onReady?: (info: { totalS: number; beats: Timeline["beats"]; phases: Timeline["phases"] }) => void;
+  onEnded?: () => void;
+};
+
+const Impl = dynamic(() => import("./TripReelImpl"), {
+  ssr: false,
+  loading: () => <div className="reel"><p className="reel-note">Lifting the mountain…</p></div>,
+});
+
+export default function TripReel(props: TripReelProps) {
+  return <Impl {...props} />;
+}
