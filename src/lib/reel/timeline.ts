@@ -8,7 +8,7 @@ import { sunPosition } from "../sun";
 import { buildBeats, ON_ROUTE_M, type Beat } from "./beats";
 import { climbPose, heroPose, mixPose, openingPose } from "./camera";
 import { clockLabel, hasRealDay, instantAt } from "./clock";
-import { buildPacing } from "./pacing";
+import { cardAt, scheduleCards } from "./pacing";
 import { todForStory, todFromSunAltitude } from "./sky";
 import { pointAt, slopeDegAt, type Track, type TrackPoint } from "./track";
 import { REEL_DEFAULTS, type ReelConfig, type ReelFrame, type Timeline } from "./types";
@@ -19,7 +19,6 @@ export const LONG_REEL_S = 90;
 
 // Windows in route progress, from the spike.
 const CAP_HOLD = 0.075, CAP_IN = 0.008, CAP_OUT = 0.012;
-const CARD_HOLD = 0.085, CARD_FADE = 0.01, PHOTO_LEAD = 0.04; // the climb pauses a little after the card lands
 const SUMMIT_CARD_FADE_S = 0.4;
 // Headlamps: rope teams a fixed walk (metres) ahead of the head, in twos and threes.
 const LAMPS = [70, 96, 215, 242, 268, 430, 458, 650, 676, 910];
@@ -73,16 +72,14 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
   const summitPhotos = beats.filter((b) => b.kind === "photo" && atSummit(b)).flatMap((b) => b.photos ?? []);
   const cardBeats = beats.filter((b) => b.kind === "photo" && !atSummit(b));
 
-  // ── Time: phases, and the climb's pace with a hold for every photo after a card's first.
-  const pacing = buildPacing(TIMING.climb, cardBeats.map((b) => ({ p: Math.min(b.p + PHOTO_LEAD, 1), s: TIMING.photoHold * Math.max(0, (b.photos?.length ?? 0) - 1) })));
+  // ── Time: phases, and the climb's pace with the holds its photo cards need.
+  const { pacing, cards } = scheduleCards(TIMING.climb, cardBeats.map((b) => ({ p: b.p, photos: b.photos ?? [] })), TIMING.photoHold);
   const level = config.opening ?? REEL_DEFAULTS.opening;
   const openS = TIMING.opening[level] ?? 0;
   const titleAt = openS, descentAt = titleAt + TIMING.title, climbAt = descentAt + TIMING.descent;
   const summitAt = climbAt + pacing.climbS;
   const summitS = summitOn ? Math.max(TIMING.summit, TIMING.photoHold * summitPhotos.length) : 0;
   const outroAt = summitAt + summitS, totalS = outroAt + TIMING.outro;
-  // When each card's photos start to step: its hold's start (or, with one photo, where the hold would be).
-  const cards = cardBeats.map((b, i) => ({ beat: b, photos: b.photos ?? [], stepFromS: pacing.holds[i].startS }));
 
   const timed = beats.map((b) => ({ ...b, t: climbAt + pacing.timeOf(b.kind === "landmark" ? 0.8 : b.p) }));
   const phases = [
@@ -153,15 +150,10 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
     return { photos: summitPhotos, index: Math.min(summitPhotos.length - 1, Math.floor(ts / TIMING.photoHold)), opacity };
   }
 
-  /** At most one card: of those whose window holds p, the one that most recently began stepping (else the first). */
+  /** At most one card, scheduled in pacing.ts; hidden with the HUD. */
   function climbCard(p: number, tau: number, hud: number): ReelFrame["card"] {
-    const open = cards.filter((c) => p >= c.beat.p && p < c.beat.p + CARD_HOLD);
-    if (!open.length) return null;
-    const c = open.filter((x) => x.stepFromS <= tau).pop() ?? open[0];
-    const opacity = clamp(Math.min((p - c.beat.p) / CARD_FADE, (c.beat.p + CARD_HOLD - p) / CARD_FADE)) * hud;
-    if (opacity <= 0) return null;
-    const index = clamp(Math.floor((tau - c.stepFromS) / TIMING.photoHold), 0, Math.max(0, c.photos.length - 1));
-    return { photos: c.photos, index, opacity };
+    const c = cardAt(cards, p, tau, TIMING.photoHold);
+    return c && c.opacity * hud > 0 ? { ...c, opacity: c.opacity * hud } : null;
   }
 
   return { totalS, beats: timed, phases, frame };

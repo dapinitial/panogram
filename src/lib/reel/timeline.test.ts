@@ -25,8 +25,25 @@ describe("buildTimeline", () => {
   it("shows no clock without times", () => expect(build({ story: "alpine-start" }).frame(20).hud.clock).toBeNull());
   it("gives every beat a time inside the reel, in order", () => { const tl = build({}, [mk(0.3, ["a"]), mk(0.6, [], { caption: "Rest" })]); const ts = tl.beats.filter((b) => b.kind !== "landmark").map((b) => b.t); expect(ts).toEqual([...ts].sort((a, b) => a - b)); expect(Math.max(...ts)).toBeLessThan(tl.totalS); });
   it("reports numbers a HUD can print", () => { const f = build().frame(26); for (const v of Object.values({ ...f.hud, clock: 0 })) expect(Number.isFinite(v as number)).toBe(true); });
-  // Review Focus 4
-  it("plays crowded photo markers one after another", () => { const tl = build({ summitMoment: false }, [mk(0.3, ["a", "b", "c"]), mk(0.3, ["d", "e"]), mk(0.303, ["f", "g"])]); expect(tl.totalS).toBeCloseTo(52 + 3.2 + 1.6 + 1.6); for (let s = 0; s < tl.totalS; s += 0.1) { const f = tl.frame(s); if (f.card) expect(f.card.index).toBeLessThan(f.card.photos.length); } });
+  // Review Focus 4. The two cards that wait hold 1.6 s for every photo (their first has no moving time): 52 + 3.2 + 3.2 + 3.2.
+  it("plays crowded photo markers one after another", () => { const tl = build({ summitMoment: false }, [mk(0.3, ["a", "b", "c"]), mk(0.3, ["d", "e"]), mk(0.303, ["f", "g"])]); expect(tl.totalS).toBeCloseTo(61.6); for (let s = 0; s < tl.totalS; s += 0.1) { const f = tl.frame(s); if (f.card) expect(f.card.index).toBeLessThan(f.card.photos.length); } });
+  it("shows every photo of colliding cards for at least a second, one card after another", () => {
+    const watch = (markers: TripMarker[]) => {
+      const tl = build({ summitMoment: false }, markers), seen = new Map<string, number>(), order: string[] = [];
+      for (let s = 0; s <= tl.totalS; s += 0.1) {
+        const c = tl.frame(s).card;
+        if (!c) continue;
+        const url = c.photos[c.index];
+        seen.set(url, (seen.get(url) ?? 0) + 1);
+        if (order.at(-1) !== c.photos.join()) order.push(c.photos.join());
+      }
+      for (const m of markers) for (const url of m.photos!) expect(seen.get(url) ?? 0, url).toBeGreaterThanOrEqual(10);
+      expect(order).toEqual(markers.map((m) => m.photos!.join())); // each card once, in beat order
+    };
+    watch([mk(0.3, ["a", "b", "c"]), mk(0.3, ["d", "e"]), mk(0.303, ["f", "g"])]);
+    watch([mk(0.5, ["h", "i"]), mk(0.5, ["j", "k", "l"])]);
+    watch([mk(0.97, ["m", "n"]), mk(0.98, ["o"])]);
+  });
   it("accepts markers at the very start and the very top", () => { const tl = build({}, [mk(0, ["a", "b"]), mk(1, ["c", "d"], { poiType: "summit" })]); expect(Number.isFinite(tl.totalS)).toBe(true); expect(tl.frame(tl.totalS - 8).phase).toBe("summit"); expect(tl.frame(tl.totalS - 8).card?.photos).toEqual(["c", "d"]); });
   it("flags a long reel", () => expect(build({}, Array.from({ length: 4 }, (_, i) => mk(0.2 + i * 0.15, ["1", "2", "3", "4", "5", "6", "7", "8"]))).totalS).toBeGreaterThan(LONG_REEL_S));
 
