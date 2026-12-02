@@ -47,21 +47,35 @@ describe("useStudio", () => {
   it("markSaved adopts the saved trip, updates the list and clears dirty and busy", () => {
     s().newTrip(); s().patch({ title: "x" }); useStudio.setState({ busy: true });
     const old = { id: "1", slug: "x", title: "x", region: "", route: rampRoute(), markers: [], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: false, fly: {}, createdAt: "2026-01-01" } as Trip;
-    s().setTrips([{ ...old, id: "0", createdAt: "2025-01-01" }]); s().markSaved(old, s().draft);
+    s().setTrips([{ ...old, id: "0", createdAt: "2025-01-01" }]); s().markSaved(old, s().draft, s().opened);
     expect(s().draft).toMatchObject({ id: "1", slug: "x" }); expect(s().dirty).toBe(false); expect(s().busy).toBe(false);
     expect(s().trips.map((t) => t.id)).toEqual(["1", "0"]);
-    s().markSaved({ ...old, title: "y" }, s().draft); expect(s().trips.map((t) => t.title)).toEqual(["y", "x"]);
+    s().markSaved({ ...old, title: "y" }, s().draft, s().opened); expect(s().trips.map((t) => t.title)).toEqual(["y", "x"]);
     expect(s().trips).toHaveLength(2);
   });
   const saved = () => ({ id: "1", slug: "x", title: "x", region: "", route: rampRoute(), markers: [], color: "#57eaff", summitM: 5000, distanceM: 1, gainM: 1, autoplay: true, published: true, fly: {}, createdAt: "2026-01-01" } as Trip);
   it("markSaved keeps the draft's route array so the map does not re-frame", () => {
     s().newTrip(); s().applyImport(plot()); const r = s().draft!.route;
-    s().markSaved(saved(), s().draft); expect(s().draft!.route).toBe(r); expect(s().draft!.published).toBe(true);
+    s().markSaved(saved(), s().draft, s().opened); expect(s().draft!.route).toBe(r); expect(s().draft!.published).toBe(true);
   });
   it("markSaved keeps an edit made while the save was in flight, and leaves it dirty", () => {
-    s().newTrip(); s().patch({ title: "x" }); const from = s().draft;
-    s().patch({ region: "typed during save" }); s().markSaved(saved(), from);
+    s().newTrip(); s().patch({ title: "x" }); const from = s().draft, at = s().opened;
+    s().patch({ region: "typed during save" }); s().markSaved(saved(), from, at);
     expect(s().draft).toMatchObject({ id: "1", region: "typed during save" }); expect(s().dirty).toBe(true);
+  });
+  it("markSaved after a trip switch leaves the newly opened draft alone", () => {
+    const other = { ...saved(), id: "2", slug: "other", published: false, title: "Other" };
+    s().newTrip(); s().patch({ title: "A" }); useStudio.setState({ busy: true });
+    const from = s().draft, at = s().opened;
+    s().selectTrip(other); s().markSaved(saved(), from, at);
+    expect(s().draft).toMatchObject({ id: "2", slug: "other", published: false, title: "Other" });
+    expect(s().dirty).toBe(false); expect(s().busy).toBe(false); expect(s().trips.map((t) => t.id)).toContain("1");
+    s().newTrip(); const at2 = s().opened; s().loadDemo(); s().markSaved({ ...saved(), id: "3" }, null, at2);
+    expect(s().draft!.id).toBeUndefined(); expect(s().dirty).toBe(true);
+  });
+  it("markSaved with no open draft keeps the editor closed and clears busy", () => {
+    useStudio.setState({ busy: true }); s().markSaved(saved(), null, s().opened);
+    expect(s().draft).toBeNull(); expect(s().busy).toBe(false); expect(s().trips.map((t) => t.id)).toEqual(["1"]);
   });
   it("dropTrip removes the trip and closes it clean when it was open", () => {
     const t = saved(); s().setTrips([t, { ...t, id: "2" }]); s().selectTrip(t); s().patch({ title: "y" });

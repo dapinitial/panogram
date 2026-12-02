@@ -32,8 +32,8 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
   // The fly-by is driven by tokens TripGlobe watches: each bump starts (or stops) one flight.
   const [playToken, setPlayToken] = useState(0);
   const [stopToken, setStopToken] = useState(0);
-  // Rail and inspector step back while a flight plays; pointer movement or Stop brings them back.
-  const { revealed, bind } = useIdleReveal(!playing, 2600);
+  // Rail and inspector step back while a flight plays; pointer movement, a key, focus or Stop brings them back.
+  const { revealed, wake, bind } = useIdleReveal(!playing, 2600);
 
   useEffect(() => { refresh(); refreshEditors(); }, [refresh, refreshEditors]);
 
@@ -51,7 +51,8 @@ export default function StudioShell({ baseUrl, userId }: { baseUrl: string; user
 
   const routed = hasRoute(draft);
   return (
-    <div className={"st" + (playing && !revealed ? " is-quiet" : "")} data-panel={section ? "open" : "closed"} {...bind}>
+    <div className={"st" + (playing && !revealed ? " is-quiet" : "")} data-panel={section ? "open" : "closed"}
+      {...bind} onKeyDown={wake} onFocus={wake}>
       <div className="st-stage">
         {draft && routed ? (
           <TripGlobe route={draft.route} markers={draft.markers} color={draft.color} fly={draft.fly}

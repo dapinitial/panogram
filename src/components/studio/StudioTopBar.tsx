@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { useStudio, type StudioView } from "./useStudio";
 import { useStudioActions } from "./useStudioActions";
@@ -20,6 +20,19 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   const { guarded, selectTrip, newTrip } = useStudio.getState();
   const { save } = useStudioActions();
   const [menu, setMenu] = useState(false);
+  const switchRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  // While the trip menu is open: focus its first item, and close it on a pointerdown anywhere else
+  // (a document listener, since the glass bar's backdrop-filter would clip a fixed-position scrim).
+  useEffect(() => {
+    if (!menu) return;
+    switchRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: PointerEvent) => { if (!switchRef.current?.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [menu]);
+  const closeMenu = () => { setMenu(false); triggerRef.current?.focus(); };
 
   const live = !!draft?.id && !!trips.find((t) => t.id === draft.id)?.published;
   const pick = (fn: () => void) => { setMenu(false); guarded(fn); };
@@ -32,15 +45,14 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
         <span>Studio</span>
       </div>
 
-      <div className="st-switch">
-        <button type="button" className="st-trip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+      <div className="st-switch" ref={switchRef} onKeyDown={(e) => { if (e.key === "Escape" && menu) closeMenu(); }}>
+        <button type="button" ref={triggerRef} className="st-trip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
           <b>{draft ? draft.title || "Untitled trip" : "Choose a trip"}</b>
           {draft && <i data-pub={live}>{live ? "Live" : "Draft"}</i>}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
         </button>
-        {menu && (<>
-          <button type="button" className="st-scrim" aria-label="Close trip menu" tabIndex={-1} onClick={() => setMenu(false)} />
-          <div className="st-menu st-glass" role="menu" onKeyDown={(e) => { if (e.key === "Escape") setMenu(false); }}>
+        {menu && (
+          <div className="st-menu st-glass" role="menu">
             {trips.map((t) => (
               <button key={t.id} type="button" role="menuitem" data-active={draft?.id === t.id} onClick={() => pick(() => selectTrip(t))}>
                 <span>{t.title}</span><i data-pub={t.published}>{t.published ? "Live" : "Draft"}</i>
@@ -48,7 +60,7 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
             ))}
             <button type="button" role="menuitem" className="st-menu-new" onClick={() => pick(newTrip)}>+ New trip</button>
           </div>
-        </>)}
+        )}
       </div>
 
       <div className="st-seg" role="tablist" aria-label="View">
@@ -64,7 +76,7 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
         <a className="st-back" href="/">← App</a>
         <button type="button" className="st-save" disabled={busy || !draft} onClick={save}>
           {busy ? "Saving…" : draft?.id ? "Save changes" : "Create trip"}
-          {dirty && !busy && <i title="Unsaved changes" aria-label="Unsaved changes" />}
+          {dirty && !busy && <><i aria-hidden="true" title="Unsaved changes" /><span className="st-sr">Unsaved changes</span></>}
         </button>
       </div>
     </header>

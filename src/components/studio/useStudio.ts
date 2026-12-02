@@ -34,7 +34,7 @@ export type StudioState = {
   selectTrip(t: Trip): void; newTrip(): void; loadDemo(): void;
   setView(v: StudioView): void; openSection(s: SectionId | null): void; selectMarker(i: number | null): void;
   setPlaying(b: boolean): void; setError(e: string): void;
-  markSaved(saved: Trip, savedFrom: Draft | null): void; dropTrip(id: string): void;
+  markSaved(saved: Trip, savedFrom: Draft | null, openedAt: number): void; dropTrip(id: string): void;
   setTeam(editors: Editor[], invites: string[]): void;
 };
 
@@ -138,11 +138,17 @@ export const useStudio = create<StudioState>()((set, get) => {
     // Keeps the live draft (its route array too, so the map does not re-frame) and only adopts what the
     // server assigned. Edits made while the request was in flight make a new draft object, so `dirty`
     // is cleared only when the draft is still the one the save started from.
-    markSaved: (saved, savedFrom) => set((s) => ({
-      draft: s.draft ? { ...s.draft, id: saved.id, slug: saved.slug, published: saved.published } : draftOf(saved),
-      dirty: s.draft === savedFrom ? false : s.dirty, busy: false,
-      trips: [saved, ...s.trips.filter((t) => t.id !== saved.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    })),
+    // `openedAt` is `opened` when the save started: if another trip (or none) is open now, the server's
+    // id/slug/published belong to the trip that was saved, not to this draft, so only the list changes.
+    markSaved: (saved, savedFrom, openedAt) => set((s) => {
+      const trips = [saved, ...s.trips.filter((t) => t.id !== saved.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      if (!s.draft || s.opened !== openedAt) return { trips, busy: false };
+      return {
+        trips, busy: false,
+        draft: { ...s.draft, id: saved.id, slug: saved.slug, published: saved.published },
+        dirty: s.draft === savedFrom ? false : s.dirty,
+      };
+    }),
     // After a delete: the list drops the trip and, if it was the open one, the editor closes clean.
     dropTrip: (id) => set((s) => ({
       trips: s.trips.filter((t) => t.id !== id),

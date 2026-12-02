@@ -26,7 +26,7 @@ async function importFile(file: File | undefined): Promise<void> {
 }
 
 async function save(): Promise<void> {
-  const draft = st().draft;
+  const { draft, opened } = st();
   if (!draft) return;
   if (!draft.title.trim()) { st().setError("Give the trip a title."); return; }
   if (!hasRoute(draft)) { st().setError("Upload a route (GPX or GeoJSON) first."); return; }
@@ -39,8 +39,9 @@ async function save(): Promise<void> {
   const res = draft.id ? await updateTrip(draft.id, input) : await createTrip(input, st().trips.map((t) => t.slug));
   if ("error" in res) { useStudio.setState({ busy: false, error: res.error }); return; }
   track("trip_save", { props: { published: res.trip.published, new: !draft.id } });
-  // `draft` is the object the save started from: edits typed meanwhile stay, and stay unsaved.
-  st().markSaved(res.trip, draft);
+  // `draft` and `opened` are what the save started from: edits typed meanwhile stay (and stay
+  // unsaved), and a trip opened meanwhile is not given this trip's id.
+  st().markSaved(res.trip, draft, opened);
 }
 
 // Delete by id: the list updates at once and the editor closes if that trip was open.
