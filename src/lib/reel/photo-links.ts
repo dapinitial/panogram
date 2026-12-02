@@ -10,13 +10,21 @@ export const LINK_ERROR = "Enter a full https:// address.";
 
 export type PhotoLinks = Record<string, string>;
 
-/** The link as it is stored (trimmed), or the field's refusal: http, javascript:, data:, a bare word, a broken address. */
+// Characters that can make an address read as something it is not: control characters, and the marks
+// and embeddings that reorder text (bidirectional controls).
+const DISGUISE = /[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+
+/**
+ * The link as it is stored (trimmed), or the field's refusal: http, javascript:, data:, a bare word, a
+ * broken address, and the disguises: a username or password before the host (`https://google.com@evil.com`
+ * goes to evil.com) or a control or bidirectional-text character.
+ */
 export function checkLink(input: string): { link: string } | { error: string } {
   const link = input.trim();
-  if (!link || link.length > PHOTO_LINK_MAX || !/^https:\/\//i.test(link) || /\s/.test(link)) return { error: LINK_ERROR };
+  if (!link || link.length > PHOTO_LINK_MAX || !/^https:\/\//i.test(link) || /\s/.test(link) || DISGUISE.test(link)) return { error: LINK_ERROR };
   try {
     const u = new URL(link);
-    if (u.protocol !== "https:" || !u.hostname) return { error: LINK_ERROR };
+    if (u.protocol !== "https:" || !u.hostname || u.username || u.password || link.slice(8).split(/[/?#]/)[0].includes("@")) return { error: LINK_ERROR };
   } catch { return { error: LINK_ERROR }; }
   return { link };
 }
@@ -27,7 +35,7 @@ export function linkFor(links: PhotoLinks | undefined, url: string): string | nu
   const v: unknown = links[url];
   if (typeof v !== "string") return null;
   const r = checkLink(v);
-  return "link" in r ? r.link : null;
+  return "link" in r && r.link === v ? r.link : null; // stored exactly as checkLink gives it, nothing trimmed away
 }
 
 /** The links a film may draw (each still valid), or undefined for none: then the card has no link at all. */

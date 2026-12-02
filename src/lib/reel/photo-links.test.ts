@@ -15,6 +15,21 @@ describe("what a photo's link may be", () => {
     expect(LINK_ERROR).toBe("Enter a full https:// address.");
   });
 
+  it("refuses an address with a username or password, which can disguise where it goes", () => {
+    for (const bad of ["https://google.com@evil.com/", "https://user:pass@host.com/", "https://user@host.com", "https://:pw@host.com"]) {
+      expect(checkLink(bad)).toEqual({ error: LINK_ERROR });
+    }
+  });
+
+  it("refuses control and bidirectional-text characters, which can disguise how it reads", () => {
+    const chars = [0x00, 0x09, 0x1f, 0x7f, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069];
+    for (const c of chars) {
+      expect(checkLink(`https://example.com/a${String.fromCharCode(c)}b`)).toEqual({ error: LINK_ERROR });
+      expect(linkFor({ a: `https://example.com/${String.fromCharCode(c)}` }, "a")).toBeNull();
+    }
+    expect(checkLink("https://example.com/caf\u00e9")).toEqual({ link: "https://example.com/caf\u00e9" });
+  });
+
   it("refuses an address longer than 500 characters", () => {
     const at = (n: number) => "https://e.com/" + "a".repeat(n - "https://e.com/".length);
     expect(checkLink(at(PHOTO_LINK_MAX))).toEqual({ link: at(PHOTO_LINK_MAX) });
@@ -32,6 +47,7 @@ describe("the link drawn for a photo", () => {
     expect(linkFor(undefined, "a")).toBeNull();
     for (const bad of ["javascript:alert(1)", "http://e.com", " ", 42, null]) expect(linkFor({ a: bad } as unknown as Record<string, string>, "a")).toBeNull();
     expect(linkFor("nope" as unknown as Record<string, string>, "a")).toBeNull();
+    expect(linkFor({ a: "https://google.com@evil.com/" }, "a")).toBeNull();
     expect(linkFor({ ["__proto__"]: "https://e.com" }, "toString")).toBeNull();
   });
 });
