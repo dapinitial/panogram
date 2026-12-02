@@ -5,6 +5,7 @@ import type { Playhead } from "@/lib/reel/playhead";
 import { LONG_REEL_S } from "@/lib/reel/timeline";
 import type { Timeline } from "@/lib/reel/types";
 import { track } from "@/lib/telemetry";
+import { useLaneFit } from "./useLaneFit";
 import { useStudio } from "./useStudio";
 
 // The Reel view's bottom bar: play / pause, the time,
@@ -54,16 +55,6 @@ const EDGE = 0.15;
 export const captionSide = (t: number, totalS: number): "start" | "end" | undefined =>
   t < totalS * EDGE ? "start" : t > totalS * (1 - EDGE) ? "end" : undefined;
 
-/** How far the last phase name may run past the lane's end (into the bar's own padding), in px. */
-const PHASE_SLACK = 12;
-/** Which phase names fit whole before the next phase starts, given their drawn widths and the lane's, in px. */
-export function phaseFits(widths: number[], ts: number[], totalS: number, laneW: number): boolean[] {
-  return ts.map((t, i) => {
-    const room = ((i + 1 < ts.length ? ts[i + 1] : totalS) - t) / totalS * laneW + (i + 1 < ts.length ? 0 : PHASE_SLACK);
-    return widths[i] <= room;
-  });
-}
-
 export default function StudioTimeline({ info, playhead, disabled }: { info: ReelInfo; playhead: Playhead; disabled?: boolean }) {
   const playing = useStudio((s) => s.playing);
   const selected = useStudio((s) => s.selectedMarker);
@@ -71,7 +62,7 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
   const head = useRef<HTMLDivElement>(null), done = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null), lane = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  const phaseBox = useRef<HTMLDivElement>(null);
+  const phaseBox = useRef<HTMLDivElement>(null), capBox = useRef<HTMLDivElement>(null);
   // Where a press began. A press on a tick stays a click unless it moves, and then it scrubs too.
   const press = useRef<{ x: number } | null>(null);
   const { totalS, beats, phases } = info;
@@ -93,23 +84,8 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
     return playhead.subscribe(show);
   }, [playhead, totalS, setPlaying]);
 
-  // Each phase name is marked whether it fits whole before the next phase; on a phone's short lane the
-  // ones that do not are hidden (globals.css), so no name is half covered. Again whenever the lane resizes.
-  useEffect(() => {
-    const box = phaseBox.current;
-    if (!box) return;
-    const mark = () => {
-      const spans = Array.from(box.children) as HTMLElement[];
-      const fits = phaseFits(spans.map((el) => el.offsetWidth), phases.map((p) => p.t), totalS, box.clientWidth);
-      spans.forEach((el, i) => { el.dataset.fits = String(fits[i]); });
-    };
-    let live = true;
-    mark();
-    void document.fonts?.ready.then(() => { if (live) mark(); }); // measured in the fallback font, a name may be narrower than drawn
-    const sized = new ResizeObserver(mark);
-    sized.observe(box);
-    return () => { live = false; sized.disconnect(); };
-  }, [phases, totalS]);
+  // What fits on a phone's short lane: phase names and caption words whole or not at all (useLaneFit).
+  useLaneFit(phaseBox, capBox, phases, totalS, beats);
 
   const seek = (t: number) => playhead.seek(clamp(t, 0, totalS));
   const scrubTo = (clientX: number) => {
@@ -164,10 +140,10 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
         <small className={long ? "is-long" : undefined} title={long ? "Longer than 90 seconds" : undefined}>{clock(totalS)}</small>
       </div>
       <div className="st-tl-lane">
-        <div className="st-tl-caps" aria-hidden="true">
+        <div className="st-tl-caps" aria-hidden="true" ref={capBox}>
           {captionWords(beats, totalS).map((w) => (
             <span key={w.id} style={at(w.t)} className={w.unverified ? "is-unverified" : undefined} data-side={captionSide(w.t, totalS)}>
-              <b>{w.text}</b>{w.unverified && <i>{"\u00a0·\u00a0unverified"}</i>}
+              <b>{w.text}</b>{w.unverified && <i><s>{"\u00a0·\u00a0"}</s>unverified</i>}
             </span>
           ))}
         </div>

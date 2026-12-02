@@ -17,7 +17,7 @@ const MARK_AFTER = "\u00a0·\u00a0unverified", MARK_BEFORE = "unverified\u00a0·
 type Pin = {
   marker: mapboxgl.Marker; inner: HTMLDivElement; text: HTMLSpanElement; name: HTMLSpanElement; mark: HTMLSpanElement | null;
   lngLat: [number, number]; prefer: PinSide; dotW: number; natural: number; markW: number; lineH: number;
-  side: PinSide; maxW: number; hidden: boolean;
+  side: PinSide; maxW: number; hidden: boolean; wordless: boolean;
 };
 
 /** Mapbox owns a marker element's own opacity (it fades markers behind terrain), so ours goes on an inner element. */
@@ -37,12 +37,12 @@ function pin(map: mapboxgl.Map, label: string, cls: string, lng: number, lat: nu
   const dotW = o.unverified ? 10 : 8; // as in .reel-pin i
   // Anchored at the element's left edge, pulled back half a dot so the dot's centre is the place.
   const marker = new mapboxgl.Marker({ element: el, anchor: "left", offset: [-dotW / 2, 0] }).setLngLat([lng, lat]).addTo(map);
-  return { marker, inner, text, name, mark, lngLat: [lng, lat], prefer: o.prefer, dotW, natural: 0, markW: 0, lineH: 0, side: o.prefer, maxW: Infinity, hidden: false };
+  return { marker, inner, text, name, mark, lngLat: [lng, lat], prefer: o.prefer, dotW, natural: 0, markW: 0, lineH: 0, side: o.prefer, maxW: Infinity, hidden: false, wordless: false };
 }
 
-// The frame's size and what an unverified mark must stay clear of (the logo, the HUD, ...), read once
+// The frame's size and what an unverified mark (and any dot) must stay clear of (the logo, the HUD, ...), read once
 // per painted frame and shared by the beat pins and the peak pins (both get the same frame object).
-// `clear` is the caption while it shows: no label at all may cover it, so its "unverified" mark is never under one.
+// `clear` is the caption while it shows: no label's words may cover it, so its "unverified" mark is never under them.
 type Geometry = { w: number; h: number; avoid: Rect[]; clear: Rect[] };
 const AVOID = [".reel-brand", ".reel-hud", ".mapboxgl-ctrl-bottom-left", ".mapboxgl-ctrl-bottom-right"];
 const geometry = new WeakMap<mapboxgl.Map, { frame: ReelFrame; geo: Geometry }>();
@@ -104,13 +104,17 @@ function fit(map: mapboxgl.Map, frame: ReelFrame, pins: Pin[]) {
   const placed = pins.map((p) => {
     const { x, y } = map.project(p.lngLat);
     return placePin({ x, y, frameW: geo.w, frameH: geo.h, textW: p.natural, markW: p.markW, lineH: p.lineH, dotW: p.dotW,
-      prefer: p.prefer, current: p.hidden ? undefined : p.side, avoid: p.mark ? geo.avoid : undefined, clear: geo.clear });
+      prefer: p.prefer, current: p.hidden || p.wordless ? undefined : p.side, avoid: geo.avoid, clear: geo.clear });
   });
   pins.forEach((p, k) => {
     const r = placed[k];
-    // A label whose place is out of the shot (or whose mark has nowhere whole to go, or that would cover a showing caption) is not drawn.
-    if (!r.visible) { if (!p.hidden) { p.hidden = true; p.inner.style.visibility = "hidden"; } return; }
-    if (p.hidden) { p.hidden = false; p.inner.style.visibility = ""; }
+    // Out of the shot, or its dot under the HUD, logo or a caption: nothing is drawn. Words with no whole,
+    // uncovered place (a mark with nowhere whole to go, a line on a showing caption) hide; the dot stays,
+    // so a critical pin keeps its dashed ring on the terrain (protocol 9).
+    const all = !r.visible && !r.dot, words = !r.visible && r.dot;
+    if (all !== p.hidden) { p.hidden = all; p.inner.style.visibility = all ? "hidden" : ""; }
+    if (words !== p.wordless) { p.wordless = words; p.text.style.visibility = words ? "hidden" : ""; }
+    if (!r.visible) return;
     if (r.side !== p.side) {
       p.side = r.side; p.inner.dataset.side = r.side;
       if (p.mark) p.mark.textContent = r.side === "left" ? MARK_BEFORE : MARK_AFTER;

@@ -122,18 +122,47 @@ describe("placePin in a wide frame", () => {
     expect(placePin(wide({ x: COL / 2, y: 150 })).visible).toBe(false);
   });
 
-  describe("a showing caption (protocol 9: nothing is drawn over its unverified mark)", () => {
-    const caption: Rect = { left: 23, top: 290, right: 357, bottom: 312 };
-    it("hides a label, dot and all, whose only places overlap the caption, and shows it once the caption is gone", () => {
-      expect(placePin(base({ x: 150, y: 300, clear: [caption] })).visible).toBe(false);
-      expect(placePin(base({ x: 150, y: 300 })).visible).toBe(true);
+});
+
+// Protocol 9: a pin whose point is in the shot keeps its dot (a critical one its dashed ring); only its
+// words hide when they have no whole, uncovered place. The dot hides only out of the shot or under
+// something drawn over it (the HUD, the logo, a showing caption ...).
+describe("placePin: words hide, the dot stays", () => {
+  const caption: Rect = { left: 23, top: 290, right: 357, bottom: 312 };
+  const hud: Rect = { left: 23, top: 57, right: 357, bottom: 230 };
+  const kinds = [{ name: "an ordinary pin", markW: 0 }, { name: "a critical pin", markW: MARK }];
+  for (const k of kinds) {
+    describe(k.name, () => {
+      it("keeps the dot, words hidden, when its label line lies on a showing caption on both sides, and shows the words once the caption goes", () => {
+        // The dot sits just below the caption: its own place is clear, the label line is not.
+        const o = { x: 150, y: 318, markW: k.markW, textW: 230, lineH: 14, clear: [caption] };
+        expect(placePin(base(o))).toEqual({ visible: false, dot: true });
+        expect(placePin(base({ ...o, clear: [] })).visible).toBe(true);
+      });
+      it("hides the dot too when the dot itself is under the caption", () => {
+        expect(placePin(base({ x: 150, y: 300, markW: k.markW, clear: [caption], avoid: [hud] }))).toEqual({ visible: false, dot: false });
+      });
+      it("hides the dot too when the dot itself is under the HUD", () => {
+        expect(placePin(base({ x: 150, y: 150, markW: k.markW, avoid: [hud] }))).toEqual({ visible: false, dot: false });
+      });
+      it("hides everything when its point is out of the shot", () => {
+        for (const p of [{ x: -20 }, { x: W + 5 }, { y: -5 }, { y: H + 40 }]) expect(placePin(base({ ...p, markW: k.markW }))).toEqual({ visible: false, dot: false });
+      });
+      it("moves the words to the side of the dot that is clear of the caption", () => {
+        const right: Rect = { left: 160, top: 290, right: 357, bottom: 312 };
+        expect(on({ x: 150, y: 318, textW: 120, markW: k.markW, clear: [right] }).side).toBe("left");
+      });
     });
-    it("moves a label to the side of its dot that is clear of the caption", () => {
-      const right: Rect = { left: 160, top: 290, right: 357, bottom: 312 };
-      expect(on({ x: 150, y: 300, textW: 100, clear: [right] }).side).toBe("left");
-    });
-    it("leaves a label well away from the caption as it was", () => {
-      expect(on({ x: 150, y: 500, clear: [caption] })).toEqual(on({ x: 150, y: 500 }));
-    });
+  }
+  it("keeps a critical pin's dot, words hidden, when the mark has no whole place", () => {
+    expect(placePin(base({ x: 100, frameW: 200, textW: 160, markW: 120 }))).toEqual({ visible: false, dot: true });
+  });
+  it("keeps a critical pin's dot, words hidden, when its mark would sit on the HUD on either side", () => {
+    // Dot just under the HUD: the line box overlaps the HUD's bottom edge, the dot's own place does not.
+    expect(placePin(base({ x: 150, y: 236, textW: 230, markW: MARK, lineH: 14, avoid: [hud] }))).toEqual({ visible: false, dot: true });
+  });
+  it("leaves a label well away from the caption as it was", () => {
+    expect(on({ x: 150, y: 500, clear: [caption] })).toEqual(on({ x: 150, y: 500 }));
   });
 });
+

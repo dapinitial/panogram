@@ -10,7 +10,7 @@ import type { ReelInfo } from "./StudioTimeline";
 import TeamSection from "./TeamSection";
 import TripsSection from "./TripsSection";
 import { useStudio, type StudioView } from "./useStudio";
-import { useSheet } from "./useSheet";
+import { closeSheet, isSheet, useSheet } from "./useSheet";
 
 // The one closable inspector panel on the right (a bottom sheet on narrow screens; on a phone
 // it has a handle for its two heights, and its body scrolls under a fixed head: useSheet).
@@ -38,7 +38,7 @@ export default function StudioInspector({ baseUrl, userId, reel, onView, onPickM
         {...sheet.handle} />
       <div className="st-ins-head">
         <h2>{title}</h2>
-        <button type="button" aria-label="Close panel" onClick={() => openSection(null)}>
+        <button type="button" aria-label="Close panel" onClick={() => (isSheet() ? closeSheet() : openSection(null))}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18" /></svg>
         </button>
       </div>

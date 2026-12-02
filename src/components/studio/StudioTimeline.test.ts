@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captionSide, captionWords, phaseFits, type ReelInfo } from "./StudioTimeline";
+import { captionSide, captionWords, type ReelInfo } from "./StudioTimeline";
 
 type B = ReelInfo["beats"][number];
 const cap = (id: string, t: number, text: string, unverified = false): B => ({ id, kind: "caption", p: 0, t, text, auto: false, ...(unverified ? { unverified } : {}) });
@@ -23,17 +23,5 @@ describe("captionSide", () => {
   it("centres words anywhere else on their tick", () => {
     expect(captionSide(30, 60)).toBeUndefined();
     expect(captionSide(12, 60)).toBeUndefined();
-  });
-});
-
-describe("phaseFits", () => {
-  // Title 0-3 s, Climb 3-47, Summit 47-50, Ending 50-56, on a 224 px lane (4 px a second).
-  const ts = [0, 3, 47, 50], total = 56, lane = 224;
-  it("shows a phase name only where it fits whole before the next one starts", () => {
-    expect(phaseFits([30, 30, 30, 30], ts, total, lane)).toEqual([false, true, false, true]);
-  });
-  it("lets the last name run a little past the lane's end, no further", () => {
-    expect(phaseFits([30, 30, 30, 36], ts, total, lane)).toEqual([false, true, false, true]);
-    expect(phaseFits([30, 30, 30, 37], ts, total, lane)).toEqual([false, true, false, false]);
   });
 });

@@ -34,6 +34,8 @@ export default function ReelStage({ draft, usable, playhead, playing, onReady, o
           <p className="st-reel-why" role="status">{routeBlocker(draft.route, draft.fly.reel?.span ?? REEL_DEFAULTS.span)}</p>
         )}
       </div>
+      {/* Shown only on a phone on its side too short for a whole 180 x 320 frame (globals.css). */}
+      <p className="st-reel-turn">Turn the phone upright to see the reel.</p>
     </div>
   );
 }

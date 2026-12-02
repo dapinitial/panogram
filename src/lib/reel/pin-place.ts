@@ -1,7 +1,8 @@
 // Where a reel label goes, so it is honest and whole: a label whose place (its dot) is out of
 // the shot is not drawn, and a safety-critical label's "unverified" mark always lies wholly in
-// the frame and clear of the HUD and the logo. No label is drawn over a showing caption (its mark).
-// The name gives way (ellipsis), the mark never does.
+// the frame and clear of the HUD and the logo. No label's words are drawn over a showing caption.
+// The name gives way (ellipsis), the mark never does. Words with no whole place hide, but a dot in
+// the shot stays (protocol 9: a critical pin keeps its dashed ring), unless something covers the dot.
 // On the left of its dot the text reads mark, then name, so if anything is ever cut it is the name.
 
 export type PinSide = "left" | "right";
@@ -20,12 +21,13 @@ export type PinInput = {
   /** The text's natural width (name and mark), the mark's width (0 for none) and its line height. */
   textW: number; markW: number; lineH: number; dotW: number;
   prefer: PinSide; current?: PinSide;
-  /** Areas the mark must not sit under (the logo, the HUD), in frame px. */
+  /** Areas the mark must not sit under (the logo, the HUD), in frame px. A dot under one is hidden too. */
   avoid?: Rect[];
-  /** Areas no part of the label (dot or text) may cover: a caption while it shows, so nothing is drawn over its mark. */
+  /** Areas the label's words may not cover: a caption while it shows, so nothing is drawn over its mark. A dot under one is hidden too. */
   clear?: Rect[];
 };
-export type PinPlace = { visible: false } | {
+/** Hidden words: `dot` says whether the dot still shows (its point in the shot and not under anything). */
+export type PinPlace = { visible: false; dot: boolean } | {
   visible: true; side: PinSide; maxW: number; textLeft: number; textRight: number; markLeft: number; markRight: number;
 };
 
@@ -34,7 +36,9 @@ const hits = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top
 
 export function placePin(o: PinInput): PinPlace {
   const m = PIN_DOT_MARGIN;
-  if (!(o.x >= m && o.x <= o.frameW - m && o.y >= m && o.y <= o.frameH - m)) return { visible: false };
+  if (!(o.x >= m && o.x <= o.frameW - m && o.y >= m && o.y <= o.frameH - m)) return { visible: false, dot: false };
+  const r = o.dotW / 2, dotBox = { left: o.x - r, right: o.x + r, top: o.y - r, bottom: o.y + r };
+  if ([...(o.avoid ?? []), ...(o.clear ?? [])].some((a) => hits(dotBox, a))) return { visible: false, dot: false };
 
   const reach = o.dotW / 2 + PIN_GAP;
   const room: Record<PinSide, number> = {
@@ -50,7 +54,7 @@ export function placePin(o: PinInput): PinPlace {
     return { side, maxW: room[side], textLeft, textRight, markLeft, markRight: markLeft + o.markW };
   };
   // A side is usable when the whole mark fits there and is clear of everything to avoid, and the
-  // whole label (dot to end of text) is clear of everything to keep clear.
+  // label's line (dot to end of text) is clear of everything to keep clear.
   const usable = (side: PinSide) => {
     const s = span(side), half = o.lineH / 2, top = o.y - half, bottom = o.y + half;
     const label = side === "right" ? { left: o.x - o.dotW / 2, right: s.textRight, top, bottom } : { left: s.textLeft, right: o.x + o.dotW / 2, top, bottom };
@@ -67,7 +71,7 @@ export function placePin(o: PinInput): PinPlace {
     : shown(other(o.prefer)) >= o.textW || shown(other(o.prefer)) > shown(o.prefer) ? [other(o.prefer), o.prefer]
     : [o.prefer, other(o.prefer)];
   let side = ranked.find(usable);
-  if (!side) return { visible: false };
+  if (!side) return { visible: false, dot: true };
   // Hysteresis: stay on the current side while it is usable, unless the move shows clearly more.
   if (o.current && side !== o.current && usable(o.current) && shown(side) <= shown(o.current) + PIN_HYSTERESIS) side = o.current;
   return { visible: true, ...span(side) };

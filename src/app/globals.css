@@ -814,6 +814,11 @@ button.stat:hover { color: var(--ink); }
 }
 .plot-pin { cursor: grab; }
 .plot-pin:active { cursor: grabbing; }
+/* Safety rail (protocol 9): a critical pin stacks above ordinary ones, so no other pin's label covers its "unverified"
+   line. Mapbox sets no z-index on a marker, so this one rule holds in every map that draws plot pins (the Studio's
+   fly-by and the public embed through TripGlobe, the Atlas through MapView and MapView3D). Two critical pins that
+   overlap each other are not resolved here. */
+.plot-pin.is-critical { z-index: 1; }
 .plot-pin.is-critical .plot-pin-dot { background: transparent; border: 2px dashed #ffcd64; width: 15px; height: 15px; }
 .plot-pin-label {
   position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%);
@@ -1590,6 +1595,7 @@ a.who:hover .handle { color: var(--ink); }
 /* Reel view: the fly-by map dims behind the 9:16 film, which sits between the top bar and the timeline. */
 .st[data-view="reel"] .st-stage > :not(.st-empty) { pointer-events: none; filter: brightness(0.38) saturate(0.6); }
 .st[data-view="reel"] .st-inspector { bottom: 138px; }
+.st-reel-turn { display: none; position: absolute; inset: 0; place-items: center; padding: 16px; text-align: center; color: var(--st-ink); font: 500 14px/1.4 var(--font-b); }
 .st-reel-stage { position: absolute; inset: 86px 14px 138px; z-index: 60; display: grid; place-items: center; container-type: size; pointer-events: none; }
 .st-reel-frame { position: relative; height: min(100cqh, 100cqw * 16 / 9); aspect-ratio: 9 / 16; border-radius: 26px; overflow: hidden; pointer-events: auto; background: #02030a;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 40px 90px -24px rgba(0, 0, 0, 0.9), 0 0 120px -30px rgba(120, 140, 255, 0.35); }
@@ -1619,6 +1625,7 @@ a.who:hover .handle { color: var(--ink); }
 .st-tl-caps span { position: absolute; bottom: 4px; transform: translateX(-50%); display: flex; max-width: 14%; white-space: nowrap; font: 600 11px var(--font-b); color: var(--st-ink); }
 .st-tl-caps b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
 .st-tl-caps i { flex: none; font-style: normal; }
+.st-tl-caps s { text-decoration: none; }
 /* Safety rail (protocol 9): a note from a safety-critical marker is amber, dashed and says "unverified". */
 .st-tl-caps span.is-unverified { color: var(--st-amber); text-decoration: underline dashed var(--st-amber); text-underline-offset: 3px; }
 .st-tl-phases span { position: absolute; top: 3px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.25); white-space: nowrap; font: 600 9px var(--font-m); letter-spacing: 0.16em; text-transform: uppercase; color: var(--st-faint); }
@@ -1727,6 +1734,11 @@ a.who:hover .handle { color: var(--ink); }
   /* Caption words near an end of the lane sit on that end (captionSide), so the unverified mark stays on screen. */
   /* Wider than its neighbours (never narrower than its mark, about 6em), so drawn over them on the bar's colour: its mark is never under other words. */
   .st-tl-caps span.is-unverified { max-width: 24%; min-width: calc(6em + 12px); z-index: 1; padding: 0 6px; border-radius: 4px; background: #12152a; }
+  /* Whole or nothing (useLaneFit): a name that cannot keep four characters leaves the mark alone ("unverified"),
+     and ordinary words the mark would overprint are hidden, not half covered. */
+  .st-tl-caps span[data-name="false"] { min-width: 0; }
+  .st-tl-caps span[data-name="false"] b, .st-tl-caps span[data-name="false"] s { display: none; }
+  .st-tl-caps span[data-hidden="true"] { visibility: hidden; }
   .st-tl-caps span[data-side="start"] { transform: none; }
   .st-tl-caps span[data-side="end"] { transform: translateX(-100%); }
   /* Phase names on a short lane: smaller, and a name that does not fit whole before the next phase is not shown (phaseFits). */
@@ -1744,11 +1756,18 @@ a.who:hover .handle { color: var(--ink); }
   .st-reel-stage { contain: layout; }
   .st-story { position: fixed; inset: 0; gap: 10px; padding: 18px; border-radius: 22px; overflow-y: auto; }
   .st-alerts { top: calc(var(--st-top-end) + var(--st-gap)); }
+
+  /* The reel frame is whole at 180 x 320 or larger, or not shown at all, so its "unverified" marks are never
+     clipped. Hidden, not removed: the box keeps its size, so the reel's map is not resized to nothing and comes
+     back at once. The story prompt, inside the frame, still shows. */
+  @container (max-height: 319.98px) { .st-reel-frame { visibility: hidden; } }
+  .st .st-story { visibility: visible; }
 }
 
 /* Phone, upright: a two-row top bar; at the foot the rail, always in the same place; above it the playback bar
-   (fly bar or timeline), then the sheet, at half (or 78%, "tall") of the height left between them and the top bar
-   (in Reel view no more than leaves the frame 320 px); the reel fills what remains. Each place is reckoned from the variables, so nothing overlaps. */
+   (fly bar or timeline), then the sheet, at half (or 78%, "tall") of the height left between them and the top bar;
+   the reel fills what remains. Each place is reckoned from the variables, so nothing overlaps. Reel view with a
+   sheet open is in the two blocks after this one. */
 @media (max-width: 560px) {
   .st { --st-top-end: calc(var(--sa-t) + 8px + 108px); --st-foot: calc(var(--sa-b) + 8px + 56px + var(--st-gap));
     --st-play: 0px; --st-dock: calc(var(--st-foot) + var(--st-play));
@@ -1757,9 +1776,6 @@ a.who:hover .handle { color: var(--ink); }
   .st:has(> .st-bottom) { --st-play: calc(56px + var(--st-gap)); }
   .st:has(> .st-timeline) { --st-play: calc(76px + var(--st-gap)); }
   .st:has(> .st-inspector[data-size="tall"]) { --st-sheet-k: 0.78; }
-  /* In Reel view the frame keeps at least 320 px of height (180 px wide), so the reel's "unverified" marks are
-     never clipped: on a short screen the sheet takes the smaller share. */
-  .st[data-view="reel"] { --st-sheet-h: max(0px, min(calc(var(--st-free) * var(--st-sheet-k)), calc(var(--st-free) - 320px - var(--st-gap)))); }
 
   .st-top { top: calc(var(--sa-t) + 8px); left: calc(var(--sa-l) + 8px); right: calc(var(--sa-r) + 8px); height: 108px; border-radius: 24px;
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 44px 50px; align-items: center; gap: 4px 8px; padding: 4px 4px 4px 14px; }
@@ -1785,38 +1801,71 @@ a.who:hover .handle { color: var(--ink); }
   .st-reel-stage { inset: calc(var(--st-top-end) + var(--st-gap)) calc(var(--sa-r) + 8px) var(--st-dock) calc(var(--sa-l) + 8px); }
   .st[data-panel="open"] .st-reel-stage { bottom: calc(var(--st-dock) + var(--st-sheet-h) + var(--st-gap)); }
 }
+/* Upright, Reel view, a tall screen: the sheet has at least 200 px beside a 320 px frame (--st-free is 100dvh less
+   274 px and the safe areas; 200 + 6 + 320 = 526, so 800 px and up). One sheet height, so no handle (the close
+   button stays): the frame above it, never under 320 px high. */
+@media (max-width: 560px) and (min-height: 800px) {
+  .st[data-view="reel"] { --st-sheet-h: max(120px, min(calc(var(--st-free) * 0.5), calc(var(--st-free) - 320px - var(--st-gap)))); }
+  .st[data-view="reel"] .st-sheet-handle { display: none; }
+}
+/* Upright, Reel view, a shorter screen: while a sheet is open the reel is not shown (hidden in place, at full size,
+   still playing if it was); the sheet has its two heights and handle as in Fly-by. Closing it shows the reel again. */
+@media (max-width: 560px) and (max-height: 799.98px) {
+  .st[data-view="reel"][data-panel="open"] .st-reel-stage { bottom: var(--st-dock); }
+  .st[data-view="reel"][data-panel="open"] .st-reel-frame { visibility: hidden; }
+}
 /* The narrowest phones: the brand gives its room to the trip's name. */
 @media (max-width: 374px) { .st-brand { display: none; } .st-top { column-gap: 0; padding-left: 4px; } .st-switch { grid-column: 1 / 4; } }
 
-/* Phone on its side: height is what is short. One-row top bar; the reel at the right, the full height under it; at the
-   foot the rail on the left, the playback bar beside it up to the reel; the sheet rises above the rail on the left
-   (62% of the height left, or all of it "tall"), so neither covers the reel. */
+/* Phone on its side: height is what is short. One-row top bar; at the foot the rail on the left, the playback bar
+   beside it; the sheet rises above the rail on the left (62% of the height left, or all of it "tall"). In Reel view
+   the reel stands at the right edge, the full height inside the safe areas (9:16 of it: 180 x 320 down to a screen
+   about 332 px high), and everything else lives to its left. Shorter than that the reel is not shown, and its
+   place says to turn the phone upright. */
 @media (max-width: 899px) and (max-height: 500px) {
   .st { --st-top-end: calc(var(--sa-t) + 6px + 52px); --st-rail-w: 298px;
     /* Above the timeline (76 px), the taller of the two bars at the foot, since a wide sheet reaches over it. */
     --st-foot: calc(var(--sa-b) + 6px + 76px + var(--st-gap));
     --st-free: calc(100dvh - var(--st-top-end) - var(--st-gap) - var(--st-foot));
     --st-sheet-k: 0.62; --st-sheet-w: min(380px, 46vw); --st-ctrl-b: var(--st-foot);
-    /* The reel stands at the right, the full height under the top bar: 9:16 of that (180 px at 390 px high). */
-    --st-frame-w: calc((100dvh - var(--st-top-end) - var(--st-gap) - var(--sa-b) - 6px) * 9 / 16); }
+    /* The reel's column: 9:16 of the full height inside the safe areas, and never under 180 px (the frame then
+       hides, below 320 px high, and the column holds the turn-upright line). */
+    --st-reel-w: max(180px, calc((100dvh - var(--sa-t) - var(--sa-b) - 12px) * 9 / 16));
+    --st-left-of-reel: calc(var(--sa-r) + 6px + var(--st-reel-w) + var(--st-gap)); }
   .st:has(> .st-inspector[data-size="tall"]) { --st-sheet-k: 1; }
 
-  .st-top { top: calc(var(--sa-t) + 6px); left: calc(var(--sa-l) + 6px); right: calc(var(--sa-r) + 6px); height: 52px; padding: 0 2px 0 14px; }
+  .st-top { top: calc(var(--sa-t) + 6px); left: calc(var(--sa-l) + 6px); right: calc(var(--sa-r) + 6px); height: 52px; gap: 8px; padding: 0 2px 0 14px; }
   .st .st-seg { padding: 1px; }
+  /* The trip's name gives way (ellipsis) so the switch never runs under the Fly-by / Reel pills. */
+  .st-switch { flex: 0 1 auto; }
+  .st .st-trip { max-width: 100%; }
+  .st-trip b { min-width: 0; }
   .st[data-panel] .st-rail { bottom: calc(var(--sa-b) + 6px); left: calc(var(--sa-l) + 6px); width: var(--st-rail-w); }
 
   .st-bottom, .st-timeline { top: auto; bottom: calc(var(--sa-b) + 6px); left: calc(var(--sa-l) + 6px + var(--st-rail-w) + var(--st-gap)); right: calc(var(--sa-r) + 6px);
     width: auto; transform: none; }
   .st-bottom { height: 56px; gap: 14px; padding: 0 18px 0 6px; border-radius: 28px; }
-  .st-timeline { right: calc(var(--sa-r) + 6px + var(--st-frame-w) + var(--st-gap)); height: 76px; gap: 10px; padding: 0 18px 0 6px; border-radius: 26px; }
+  .st-timeline { right: var(--st-left-of-reel); height: 76px; gap: 10px; padding: 0 18px 0 6px; border-radius: 26px; }
 
   .st .st-inspector, .st[data-view] .st-inspector { left: calc(var(--sa-l) + 6px); right: auto; bottom: var(--st-foot); width: var(--st-sheet-w);
     height: calc(var(--st-free) * var(--st-sheet-k)); }
 
-  .st-reel-stage { inset: calc(var(--st-top-end) + var(--st-gap)) calc(var(--sa-r) + 6px) calc(var(--sa-b) + 6px) auto; width: var(--st-frame-w); contain: none; }
+  .st-reel-stage { inset: calc(var(--sa-t) + 6px) calc(var(--sa-r) + 6px) calc(var(--sa-b) + 6px) auto; width: var(--st-reel-w); contain: none; }
+  @container (max-height: 319.98px) { .st-reel-turn { display: grid; } }
+  .st[data-view="reel"] .st-top, .st[data-view="reel"] .st-alerts { right: var(--st-left-of-reel); }
+  .st[data-view="reel"] .st-alerts { left: calc(var(--sa-l) + 6px); width: auto; transform: none; }
+  .st[data-view="reel"] .st-brand { display: none; }
+  /* In Reel view the rail stands upright on the left, under the top bar, so the timeline and the sheet have the
+     width between it and the reel (beside a horizontal rail a 667 px screen left the timeline 141 px). */
+  .st[data-view="reel"][data-panel] .st-rail { top: calc(var(--st-top-end) + var(--st-gap)); bottom: calc(var(--sa-b) + 6px); width: 56px; height: auto;
+    flex-direction: column; justify-content: space-between; gap: 0; overflow-y: auto; }
+  .st[data-view="reel"] .st-rail button { flex: none; } /* 44 px each; on a screen too short for six, the rail scrolls */
+  .st[data-view="reel"] .st-timeline { left: calc(var(--sa-l) + 6px + 56px + var(--st-gap)); }
+  .st[data-view="reel"] .st-inspector { left: calc(var(--sa-l) + 6px + 56px + var(--st-gap));
+    width: min(380px, calc(100vw - var(--st-left-of-reel) - var(--sa-l) - 6px - 56px - var(--st-gap))); }
   /* The prompt takes the open space left of the reel (the frame is too narrow for its two choices side by side). */
-  .st-story { top: calc(var(--st-top-end) + var(--st-gap)); right: calc(var(--sa-r) + 6px + var(--st-frame-w) + var(--st-gap)); bottom: var(--st-foot);
-    left: calc(var(--sa-l) + 6px); grid-template-columns: 1fr 1fr; align-content: center; }
+  .st-story { top: calc(var(--st-top-end) + var(--st-gap)); right: var(--st-left-of-reel); bottom: var(--st-foot);
+    left: calc(var(--sa-l) + 6px + 56px + var(--st-gap)); grid-template-columns: 1fr 1fr; align-content: center; }
   .st-story h2, .st .st-story-alt { grid-column: 1 / -1; }
 }
 

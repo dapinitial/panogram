@@ -54,7 +54,9 @@ At 9:16 and narrower both columns are the whole frame, so the tall reel is uncha
 camera pads its left side (`leftPad`, none under 2 px) so the head of the route sits in the open part of the frame.
 In every shape, tall included, the pins keep a safety label's "unverified" mark clear of the HUD, the
 brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`). While a caption shows, no
-label at all may cover it (`clear` in `pin-place.ts`): a label with no free place there hides, dot and all, until the caption goes.
+label's words may cover it (`clear` in `pin-place.ts`). Words with no whole, uncovered place hide, but a dot whose
+point is in the shot stays (a critical one as its dashed amber ring); a dot hides only out of the shot or under the
+HUD, a logo, a Mapbox corner or a showing caption.
 
 ## Files
 
@@ -97,8 +99,8 @@ label at all may cover it (`clear` in `pin-place.ts`): a label with no free plac
 2. **The safety rail** (`CLAUDE.md` protocol 9). A marker whose type is safety-critical
    (`safetyCritical` in `src/lib/trip-poi.ts`) is flagged `unverified` on all its beats. Its label
    carries the word "unverified" in its own element, which is never shortened; if the whole mark
-   cannot fit inside the frame, clear of the HUD and the logo, `pin-place.ts` hides the label rather
-   than show it without the mark. Its caption ends "· unverified" and is drawn in amber with a dashed
+   cannot fit inside the frame, clear of the HUD and the logo, `pin-place.ts` hides the label's words rather
+   than show them without the mark; its dashed amber dot stays on the terrain. Its caption ends "· unverified" and is drawn in amber with a dashed
    underline; its photo card is drawn unverified (a dashed amber outline and the mark). Never "attempt this" wording.
 3. **Nothing shown that nobody entered.** No clock unless both times were typed; no night, headlamps
    or sunrise unless the editor chose the Alpine start story (or the real day says so); "Summit" only
