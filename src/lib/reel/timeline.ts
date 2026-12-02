@@ -143,7 +143,7 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
     return {
       phase, progress: shown, head, tod, sunAzimuthDeg, camera, lamps, titleOpacity, hudOpacity,
       hud: { eleM: head.eleM, gainedM: Math.max(0, head.eleM - track.startEleM), walkedM: d, slopeDeg: slopeDegAt(track, d, 120), clock: clockLabel(config, p) },
-      labels, caption: cap && capK > 0 ? { text: cap.text, opacity: capK } : null,
+      labels, caption: cap && capK > 0 ? { text: cap.text, opacity: capK, ...(cap.unverified ? { unverified: true } : {}) } : null,
       card: phase === "summit" && summitPhotos.length ? summitCard(t - summitAt) : climbCard(p, tau, hudOpacity), summit,
     };
   }

@@ -97,6 +97,18 @@ describe("buildTimeline", () => {
     }
   });
 
+  it("keeps a safety-critical marker's caption unverified", () => {
+    const captionOf = (poiType: TripMarker["poiType"]) => {
+      const tl = build({ autoBeats: false }, [mk(0.5, [], { poiType, caption: "Two bolts" })]);
+      const b = tl.beats.find((x) => x.kind === "caption")!;
+      return tl.frame(b.t + 1).caption;
+    };
+    const rappel = captionOf("rappel"), camp = captionOf("camp");
+    expect(rappel).toMatchObject({ text: "Two bolts", unverified: true });
+    expect(camp?.text).toBe("Two bolts");
+    expect(camp).not.toHaveProperty("unverified");
+  });
+
   it("adds empty placeholder cards only when no marker has photos", () => {
     const photos = (markers: TripMarker[]) => buildTimeline({ track, markers, config: {}, placeholderCards: true }).beats.filter((b) => b.kind === "photo").map((b) => b.photos);
     expect(photos([])).toEqual([[], []]);

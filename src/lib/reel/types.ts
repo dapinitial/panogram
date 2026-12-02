@@ -44,7 +44,7 @@ export type ReelFrame = {
   titleOpacity: number; hudOpacity: number;
   hud: { eleM: number; gainedM: number; walkedM: number; slopeDeg: number; clock: string | null };
   labels: { beatId: string; opacity: number }[];
-  caption: { text: string; opacity: number } | null;
+  caption: { text: string; opacity: number; unverified?: boolean } | null; // unverified: drawn as the safety rail says (protocol 9)
   card: { photos: string[]; index: number; opacity: number } | null;
   summit: { pulse: number; lampsArrived: number } | null;
 };
