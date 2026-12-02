@@ -12,6 +12,9 @@ export type ReelConfig = {
   headlamps?: boolean; autoBeats?: boolean; kicker?: string;
   opening?: IntroLevel; summitMoment?: boolean; confetti?: boolean;
   unplacedPhotos?: string[];
+  // "reel": the trip's embed (/embed/<slug>) plays the reel instead of the fly-by. Only the
+  // Studio's "Reel style" switch writes it; off removes the key (see embed-view.ts).
+  defaultView?: "reel";
 };
 
 export const REEL_DEFAULTS = {

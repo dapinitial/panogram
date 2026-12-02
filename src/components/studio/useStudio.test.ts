@@ -32,7 +32,7 @@ describe("useStudio", () => {
     expect(s().draft!.route).toBe(r);
   });
   it("merges reel settings without losing fly-by ones", () => { s().newTrip(); s().patchFly({ pitch: 60 }); s().patchReel({ weather: "snow" }); s().patchReel({ story: "day" }); expect(s().draft!.fly).toEqual({ pitch: 60, reel: { weather: "snow", story: "day" } }); });
-  it("removes a reel key patched to undefined", () => { s().newTrip(); s().patchReel({ story: "day" }); s().patchReel({ story: undefined }); expect("story" in reelOf(s().draft)).toBe(false); expect(s().draft!.fly).toEqual({ reel: {} }); });
+  it("removes a reel key patched to undefined", () => { s().newTrip(); s().patchReel({ story: "day" }); s().patchReel({ story: undefined }); expect("story" in reelOf(s().draft)).toBe(false); expect(s().draft!.fly).toStrictEqual({}); });
   it("asks for a story until one is chosen or the day is known", () => { s().newTrip(); expect(needsStory(s().draft)).toBe(true); s().patchReel({ story: "day" }); expect(needsStory(s().draft)).toBe(false); s().patchReel({ story: undefined, date: "2026-07-14", startClock: "01:00", summitClock: "07:05" }); expect(needsStory(s().draft)).toBe(false); });
   it("needs no story when there is no draft", () => { expect(needsStory(null)).toBe(false); expect(reelOf(null)).toEqual({}); });
   it("opens the markers section when a marker is selected", () => { s().newTrip(); s().addMarker(mk("A")); s().selectMarker(0); expect(s().section).toBe("markers"); expect(s().selectedMarker).toBe(0); });

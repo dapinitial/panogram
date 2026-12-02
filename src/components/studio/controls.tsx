@@ -18,10 +18,13 @@ export function Pills<T extends string | number>({ value, options, onChange, lab
   );
 }
 
-/** An on/off switch with its label. */
-export function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+/** An on/off switch with its label. `hint` names the line that explains it (aria-describedby). */
+export function Toggle({ on, onChange, children, disabled, hint }: {
+  on: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean; hint?: string;
+}) {
   return (
-    <button type="button" className={"st-toggle" + (on ? " is-on" : "")} role="switch" aria-checked={on} onClick={() => onChange(!on)}>
+    <button type="button" className={"st-toggle" + (on ? " is-on" : "")} role="switch" aria-checked={on} disabled={disabled}
+      aria-describedby={hint} onClick={() => onChange(!on)}>
       <span>{children}</span><i aria-hidden="true" />
     </button>
   );

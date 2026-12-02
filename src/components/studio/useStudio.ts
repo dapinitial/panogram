@@ -104,7 +104,10 @@ export const useStudio = create<StudioState>()((set, get) => {
       const reel: ReelConfig = { ...d.fly.reel, ...p };
       // Undefined means "unset": drop the key so the saved JSON and equality checks stay clean.
       for (const k of Object.keys(reel) as (keyof ReelConfig)[]) if (reel[k] === undefined) delete reel[k];
-      return { ...d, fly: { ...d.fly, reel } };
+      // Nothing left (a switch turned on, then off): no reel key either, as an old trip was loaded.
+      const fly: FlyConfig = { ...d.fly, reel };
+      if (!Object.keys(reel).length) delete fly.reel;
+      return { ...d, fly };
     }),
 
     patchMarker: (i, p) => edit((d) => ({ ...d, markers: d.markers.map((m, j) => (j === i ? withCaption({ ...m, ...p }) : m)) })),

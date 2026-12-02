@@ -36,6 +36,7 @@ export type EventName =
   | "trip_photo_add"
   | "trip_marker_caption"
   | "reel_play"
+  | "trip_reel_style"
   | "atlas_3d"
   | "report"
   | "block"
