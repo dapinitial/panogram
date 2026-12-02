@@ -59,6 +59,8 @@ export default function TripReelImpl(props: TripReelProps) {
   useEffect(() => {
     if (!track || !box.current || !TOKEN) return;
     mapboxgl.accessToken = TOKEN;
+    // A new map starts on the style's defaults, so the sky must be set again even at the same tod.
+    ctx.current.lastTod = ctx.current.lastLight = -1;
     const exportMode = mode === "export";
     const start = track.points[0];
     const map = new mapboxgl.Map({
@@ -73,7 +75,7 @@ export default function TripReelImpl(props: TripReelProps) {
     });
     map.on("resize", () => { dirty.current = true; });
 
-    let ready = false, warmed = exportMode, dead = false, raf = 0, last = 0, painted = NaN;
+    let ready = false, warmed = exportMode, dead = false, raf = 0, last = 0, painted = NaN, wasPlaying = false, warned = false;
     const peaks = createPeakPins(map, track.points.reduce((a, b) => (b.eleM > a.eleM ? b : a)));
     const paint = (t: number) => {
       const tl = timelineRef.current;
@@ -85,19 +87,33 @@ export default function TripReelImpl(props: TripReelProps) {
       painted = t; dirty.current = false;
     };
     const tick = (now: number) => {
+      // Asked for first, so an exception while painting cannot stop the film for good.
+      raf = requestAnimationFrame(tick);
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
       const tl = timelineRef.current, ph = playheadRef.current;
-      if (warmed && playingRef.current && tl) {
-        const next = ph.now() + dt;
-        if (next >= tl.totalS) {
-          // Embed loops; the Studio holds on the last frame and decides what happens next.
-          ph.seek(mode === "embed" ? next % tl.totalS : tl.totalS);
-          onEndedRef.current?.();
-        } else ph.seek(next);
+      const playingNow = warmed && playingRef.current && !!tl;
+      if (playingNow && tl) {
+        if (ph.now() >= tl.totalS) {
+          // Parked on the last frame: a fresh press of play starts over; still "playing" after
+          // the end (the Studio has not stopped yet) waits there without firing onEnded again.
+          if (!wasPlaying) ph.seek(0);
+        } else {
+          const next = ph.now() + dt;
+          if (next >= tl.totalS) {
+            // Crossing the end, once: embed loops, the Studio holds on the last frame.
+            ph.seek(mode === "embed" ? next % tl.totalS : tl.totalS);
+            onEndedRef.current?.();
+          } else ph.seek(next);
+        }
       }
-      if (ph.now() !== painted || dirty.current) paint(ph.now());
-      raf = requestAnimationFrame(tick);
+      wasPlaying = playingNow;
+      try {
+        if (ph.now() !== painted || dirty.current) paint(ph.now());
+      } catch (e) {
+        if (!warned) { warned = true; console.warn("[reel] paint", e); } // once, not every frame; it tries again when time moves
+        painted = ph.now();
+      }
     };
     // Mapbox's own "idle", or the timeout: a slow tile must not hold the film forever.
     const settle = (ms: number) => new Promise<void>((res) => {
@@ -138,11 +154,12 @@ export default function TripReelImpl(props: TripReelProps) {
       w.__reel = {
         get totalS() { return timelineRef.current?.totalS ?? 0; },
         frame: async (t: number) => {
-          await loaded;
-          if (dead) return false;
+          // A map that never loads (bad token, no WebGL) must not hang the capture script.
+          const ok = await Promise.race([loaded.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30000))]);
+          if (!ok || dead) return false;
           playheadRef.current.seek(Math.min(Math.max(t, 0), timelineRef.current?.totalS ?? 0));
           paint(playheadRef.current.now());
-          await settle(5000);
+          await Promise.all([settle(5000), overlay.current?.ready()]);
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           return !dead;
         },
@@ -154,6 +171,7 @@ export default function TripReelImpl(props: TripReelProps) {
       peaks.remove(); beatPins.current?.remove(); beatPins.current = null;
       if (exportMode) delete w.__reel;
       setLoadedMap(null);
+      if (!exportMode) setCovered(true); // a rebuilt map lifts its own cover again
       map.remove();
     };
   }, [track, mode, reduced]);
@@ -176,14 +194,19 @@ export default function TripReelImpl(props: TripReelProps) {
   const top = track.points.reduce((a, b) => (b.eleM > a.eleM ? b : a));
   const summitMarked = markers.some((m) => m.poiType === "summit" && distanceM(m.lat, m.lng, top.lat, top.lng) <= ON_ROUTE_M);
   const embed = mode === "embed";
+  const toggle = () => setSelfPlaying((p) => !p);
+  // In embed the whole frame is the play / pause control, by pointer and by keyboard.
+  const control = embed ? {
+    role: "button", tabIndex: 0, "aria-label": selfPlaying ? "Pause the reel" : "Play the reel", onClick: toggle,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } },
+  } : {};
   return (
-    <div ref={frameEl} className={`reel reel--${mode}`} style={{ "--reel-accent": color } as React.CSSProperties}
-      onClick={embed ? () => setSelfPlaying((p) => !p) : undefined}>
+    <div ref={frameEl} className={`reel reel--${mode}`} style={{ "--reel-accent": color } as React.CSSProperties} {...control}>
       <div className="reel-map" ref={box} />
       <ReelOverlay ref={overlay} track={track} title={props.title} region={props.region} kicker={config.kicker?.trim() ?? ""}
         units={config.units ?? REEL_DEFAULTS.units} topWord={summitMarked ? "Summit" : "High point"} oneWay={span !== "full"}
         logoUrl={BRAND.logoUrl} covered={covered} confetti={config.confetti ?? REEL_DEFAULTS.confetti} />
-      {embed && !selfPlaying && !covered && <button type="button" className="reel-play" aria-label="Play the reel"><span aria-hidden="true">▶</span></button>}
+      {embed && !selfPlaying && !covered && <span className="reel-play" aria-hidden="true"><span>▶</span></span>}
       {err && <p className="reel-note">{err}</p>}
     </div>
   );

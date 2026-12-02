@@ -8,7 +8,7 @@ import { pointAt, type Track } from "@/lib/reel/track";
 import type { ReelConfig, ReelFrame } from "@/lib/reel/types";
 import ReelConfetti, { type ReelConfettiHandle } from "./ReelConfetti";
 
-export type ReelOverlayHandle = { paint(frame: ReelFrame): void };
+export type ReelOverlayHandle = { paint(frame: ReelFrame): void; ready(): Promise<void> };
 type Units = NonNullable<ReelConfig["units"]>;
 
 const FT = 3.28084, MI = 1609.344, PROF = 80;
@@ -59,7 +59,11 @@ export default function ReelOverlay(props: {
 
       if (cap.current) {
         const o = f.caption?.opacity ?? 0;
-        if (f.caption) cap.current.textContent = f.caption.text;
+        if (f.caption) {
+          // Safety rail (protocol 9): a note on a safety-critical marker is an observation, never authoritative.
+          cap.current.textContent = f.caption.unverified ? `${f.caption.text} · unverified` : f.caption.text;
+          cap.current.classList.toggle("is-unverified", !!f.caption.unverified);
+        }
         cap.current.style.opacity = String(o);
         cap.current.style.transform = `translateY(${(1 - o) * 1.2}cqw)`;
       }
@@ -77,6 +81,12 @@ export default function ReelOverlay(props: {
         card.current.style.transform = `rotate(${lerp(-9, -3, pop)}deg) scale(${lerp(0.7, 1, pop)})`;
       }
       confetti.current?.paint(f);
+    },
+    // Export waits on this so a card's first captured frame is never an empty print.
+    // A broken URL rejects decode(); that must not hang the capture.
+    async ready() {
+      const img = cardImg.current;
+      if (img && !img.hidden && img.getAttribute("src")) await img.decode().catch(() => {});
     },
   }), [units, prof]);
 
