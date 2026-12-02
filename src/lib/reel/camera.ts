@@ -14,12 +14,17 @@ export function fitZoom(fitM: number, lat: number, heightPx: number): number {
   return Math.log2((78271.5 * Math.cos((lat * Math.PI) / 180)) / mpp);
 }
 
+/** The narrowest an overlay column gets in a wide frame (globals.css, `.reel-col`), so type stays readable at short heights. */
+export const COLUMN_MIN_PX = 380;
+
 /**
  * The width of the overlay's columns (globals.css, `.reel-col`): a 9:16 frame of the frame's
- * height, never wider than the frame. At 9:16 and narrower it is the whole frame.
+ * height, at least COLUMN_MIN_PX, never wider than the frame. At 9:16 and narrower it is the
+ * whole frame, whatever the frame's size.
  */
 export function columnWidth(widthPx: number, heightPx: number): number {
-  return Math.max(0, Math.min(widthPx, (heightPx * 9) / 16));
+  if (!(widthPx > 0 && heightPx > 0)) return 0;
+  return Math.min(widthPx, Math.max((heightPx * 9) / 16, COLUMN_MIN_PX));
 }
 
 /**
@@ -27,11 +32,13 @@ export function columnWidth(widthPx: number, heightPx: number): number {
  * the padded view, (width + pad) / 2. The title, HUD and caption fill the left column, so the
  * pad grows with the spare width (none at 9:16 and narrower) up to the column's width, which
  * puts the head in the middle of the open part. Never so much that the head leaves the frame:
- * at least half a column is left to its right.
+ * at least half a column is left to its right. Under 2 px is none: a 9:16 frame measured in
+ * whole pixels must not shift.
  */
 export function leftPad(widthPx: number, heightPx: number): number {
   const col = columnWidth(widthPx, heightPx);
-  return Math.min(col, Math.max(0, widthPx - col));
+  const pad = Math.min(col, Math.max(0, widthPx - col));
+  return pad < 2 ? 0 : pad;
 }
 
 /**
