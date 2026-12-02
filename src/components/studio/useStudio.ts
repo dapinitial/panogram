@@ -81,11 +81,12 @@ const withTray = (d: Draft, tray: string[]): Draft => {
 
 /** A marker's caption is one line in the reel: at most this many characters. */
 export const CAPTION_MAX = 80;
-// The caption as stored: trimmed, cut to CAPTION_MAX, and absent (no key) rather than "".
+/** A caption as it is stored: trimmed, cut to CAPTION_MAX, and undefined (no key) rather than "". */
+export const storedCaption = (c: string | undefined): string | undefined => c?.trim().slice(0, CAPTION_MAX).trim() || undefined;
 const withCaption = (m: TripMarker): TripMarker => {
   if (!("caption" in m)) return m;
   const { caption, ...rest } = m;
-  const c = caption?.trim().slice(0, CAPTION_MAX).trim();
+  const c = storedCaption(caption);
   return c ? { ...rest, caption: c } : rest;
 };
 

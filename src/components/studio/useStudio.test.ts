@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Trip } from "@/lib/db";
 import { rampRoute } from "@/lib/reel/fixtures";
 import { buildTrack, pointAt } from "@/lib/reel/track";
-import { CAPTION_MAX, needsStory, reelOf, useStudio } from "./useStudio";
+import { CAPTION_MAX, needsStory, reelOf, storedCaption, useStudio } from "./useStudio";
 
 const s = () => useStudio.getState();
 const mk = (label: string) => ({ lat: 1, lng: 2, label, poiType: "camp" as const });
@@ -44,6 +44,10 @@ describe("useStudio", () => {
     s().patchMarker(0, { caption: "x".repeat(100) }); expect(s().draft!.markers[0].caption).toHaveLength(CAPTION_MAX);
     s().patchMarker(0, { caption: "   " }); expect("caption" in s().draft!.markers[0]).toBe(false);
     s().patchMarker(0, { caption: "Back" }); s().patchMarker(0, { caption: undefined }); expect("caption" in s().draft!.markers[0]).toBe(false);
+  });
+  it("normalises a caption the same way the store keeps it", () => {
+    expect(storedCaption("  a  ")).toBe("a"); expect(storedCaption("   ")).toBeUndefined(); expect(storedCaption(undefined)).toBeUndefined();
+    expect(storedCaption("Sign the book ")).toBe("Sign the book");
   });
   it("keeps the caption when a marker becomes safety-critical", () => {
     s().newTrip(); s().addMarker(mk("A")); s().patchMarker(0, { caption: "Two bolts" }); s().patchMarker(0, { poiType: "anchor" });

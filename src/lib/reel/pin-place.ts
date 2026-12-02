@@ -1,28 +1,68 @@
-// Which side of its dot a reel label sits on, and how wide its text may be, so a label near
-// the frame's edge is never cut by the frame. The text is the name plus, for anything
-// safety-critical, the " · unverified" mark: the name gives way (ellipsis), the mark never does.
+// Where a reel label goes, so it is honest and whole: a label whose place (its dot) is out of
+// the shot is not drawn, and a safety-critical label's "unverified" mark always lies wholly in
+// the frame and clear of the HUD and the logo. The name gives way (ellipsis), the mark never does.
+// On the left of its dot the text reads mark, then name, so if anything is ever cut it is the name.
 
 export type PinSide = "left" | "right";
+export type Rect = { left: number; top: number; right: number; bottom: number };
 
 /** Room kept between a label and the frame's edge, and between the dot and its text, in px. */
 export const PIN_EDGE_PAD = 6;
 export const PIN_GAP = 6;
+/** A dot this close to (or past) the frame's edge counts as out of the shot. */
+export const PIN_DOT_MARGIN = 8;
+/** A label only changes side for this much more shown text, so it does not jump to and fro. */
+export const PIN_HYSTERESIS = 20;
 
-/**
- * x: the dot's centre in the frame (px); frameW: the frame's width; textW: the text's natural
- * width; dotW: the dot's width; prefer: the side this kind of pin normally uses.
- * Returns the side to use and the widest the text may be there (it is cut to this, never wider).
- */
-export function placePin(o: { x: number; frameW: number; textW: number; dotW: number; prefer: PinSide }): { side: PinSide; maxW: number } {
+export type PinInput = {
+  x: number; y: number; frameW: number; frameH: number;
+  /** The text's natural width (name and mark), the mark's width (0 for none) and its line height. */
+  textW: number; markW: number; lineH: number; dotW: number;
+  prefer: PinSide; current?: PinSide;
+  /** Areas the mark must not sit under (the logo, the HUD), in frame px. */
+  avoid?: Rect[];
+};
+export type PinPlace = { visible: false } | {
+  visible: true; side: PinSide; maxW: number; textLeft: number; textRight: number; markLeft: number; markRight: number;
+};
+
+const other = (s: PinSide): PinSide => (s === "right" ? "left" : "right");
+const hits = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+export function placePin(o: PinInput): PinPlace {
+  const m = PIN_DOT_MARGIN;
+  if (!(o.x >= m && o.x <= o.frameW - m && o.y >= m && o.y <= o.frameH - m)) return { visible: false };
+
   const reach = o.dotW / 2 + PIN_GAP;
   const room: Record<PinSide, number> = {
     right: Math.max(0, o.frameW - PIN_EDGE_PAD - (o.x + reach)),
     left: Math.max(0, o.x - reach - PIN_EDGE_PAD),
   };
-  const other: PinSide = o.prefer === "right" ? "left" : "right";
+  // What a side would draw: the text cut to its room, but never narrower than the mark.
+  const span = (side: PinSide) => {
+    const w = Math.max(Math.min(o.textW, room[side]), o.markW);
+    const textLeft = side === "right" ? o.x + reach : o.x - reach - w;
+    const textRight = textLeft + w;
+    const markLeft = side === "right" ? textRight - o.markW : textLeft;
+    return { side, maxW: room[side], textLeft, textRight, markLeft, markRight: markLeft + o.markW };
+  };
+  // A side is usable when the whole mark fits there and is clear of everything to avoid.
+  const usable = (side: PinSide) => {
+    if (o.markW <= 0) return true;
+    if (room[side] < o.markW) return false;
+    const s = span(side), half = o.lineH / 2;
+    const mark = { left: s.markLeft, right: s.markRight, top: o.y - half, bottom: o.y + half };
+    return !(o.avoid ?? []).some((r) => hits(mark, r));
+  };
+  const shown = (side: PinSide) => Math.min(o.textW, room[side]);
+
   // Whole on the usual side, else whole on the other, else on the roomier side, shortened.
-  const side = o.textW <= room[o.prefer] ? o.prefer
-    : o.textW <= room[other] ? other
-    : room[o.prefer] >= room[other] ? o.prefer : other;
-  return { side, maxW: room[side] };
+  const ranked: PinSide[] = shown(o.prefer) >= o.textW ? [o.prefer, other(o.prefer)]
+    : shown(other(o.prefer)) >= o.textW || shown(other(o.prefer)) > shown(o.prefer) ? [other(o.prefer), o.prefer]
+    : [o.prefer, other(o.prefer)];
+  let side = ranked.find(usable);
+  if (!side) return { visible: false };
+  // Hysteresis: stay on the current side while it is usable, unless the move shows clearly more.
+  if (o.current && side !== o.current && usable(o.current) && shown(side) <= shown(o.current) + PIN_HYSTERESIS) side = o.current;
+  return { visible: true, ...span(side) };
 }

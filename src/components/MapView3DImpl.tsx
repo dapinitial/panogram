@@ -5,6 +5,7 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Post, PoiType } from "@/lib/types";
 import { POI } from "@/lib/types";
+import { fillPinLabel } from "@/lib/pin-label";
 import type { AtlasPlot, SavedMapMarker, MapRoutePoint } from "@/lib/db";
 import { ROUTE_COLORS } from "@/lib/db";
 import { importPlotFile } from "@/lib/plot-import";
@@ -165,12 +166,11 @@ export default function MapView3DImpl({ posts, onOpen, plot, onPlotChange, user,
       const critical = POI[m.poiType].safetyCritical;
       const el = document.createElement("div");
       el.className = "plot-pin" + (critical ? " is-critical" : "");
-      el.title = m.label;
       const dot = document.createElement("span");
       dot.className = "plot-pin-dot";
       const lab = document.createElement("span");
       lab.className = "plot-pin-label";
-      lab.textContent = m.label;
+      fillPinLabel(el, lab, m.label, critical);
       el.append(dot, lab);
       const mk = new mapboxgl.Marker({ element: el, anchor: "bottom", draggable: true }).setLngLat([m.lng, m.lat]).addTo(map);
       mk.on("dragend", () => {

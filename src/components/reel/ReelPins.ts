@@ -4,18 +4,20 @@
 import mapboxgl from "mapbox-gl";
 import { distanceM } from "@/lib/geo";
 import type { Beat } from "@/lib/reel/beats";
-import { placePin, type PinSide } from "@/lib/reel/pin-place";
+import { placePin, type PinSide, type Rect } from "@/lib/reel/pin-place";
 import type { TrackPoint } from "@/lib/reel/track";
 import type { ReelFrame } from "@/lib/reel/types";
 
 const PIN_KINDS = new Set<Beat["kind"]>(["label", "milestone", "landmark"]);
 const KIND_CLASS: Partial<Record<Beat["kind"], string>> = { label: "reel-pin--label", milestone: "reel-pin--mile", landmark: "reel-pin--far" };
 // Safety rail (protocol 9): its own element, so a long name is shortened and the mark never is.
-const MARK = "\u00a0·\u00a0unverified";
+// Right of the dot it trails the name; left of it, it leads (mark, name, dot), so a cut takes the name.
+const MARK_AFTER = "\u00a0·\u00a0unverified", MARK_BEFORE = "unverified\u00a0·\u00a0";
 
 type Pin = {
   marker: mapboxgl.Marker; inner: HTMLDivElement; text: HTMLSpanElement; name: HTMLSpanElement; mark: HTMLSpanElement | null;
-  lngLat: [number, number]; prefer: PinSide; dotW: number; natural: number; side: PinSide; maxW: number;
+  lngLat: [number, number]; prefer: PinSide; dotW: number; natural: number; markW: number; lineH: number;
+  side: PinSide; maxW: number; hidden: boolean;
 };
 
 /** Mapbox owns a marker element's own opacity (it fades markers behind terrain), so ours goes on an inner element. */
@@ -24,7 +26,7 @@ function pin(map: mapboxgl.Map, label: string, cls: string, lng: number, lat: nu
   inner.className = "reel-pin " + cls + (o.unverified ? " is-unverified" : "");
   const text = Object.assign(document.createElement("span"), { className: "reel-pin-text" });
   const name = Object.assign(document.createElement("span"), { className: "reel-pin-name", textContent: label });
-  const mark = o.unverified ? Object.assign(document.createElement("span"), { className: "reel-pin-mark", textContent: MARK }) : null;
+  const mark = o.unverified ? Object.assign(document.createElement("span"), { className: "reel-pin-mark", textContent: o.prefer === "left" ? MARK_BEFORE : MARK_AFTER }) : null;
   text.append(name, ...(mark ? [mark] : []));
   inner.append(document.createElement("i"), text);
   inner.style.opacity = "0";
@@ -35,25 +37,59 @@ function pin(map: mapboxgl.Map, label: string, cls: string, lng: number, lat: nu
   const dotW = o.unverified ? 10 : 8; // as in .reel-pin i
   // Anchored at the element's left edge, pulled back half a dot so the dot's centre is the place.
   const marker = new mapboxgl.Marker({ element: el, anchor: "left", offset: [-dotW / 2, 0] }).setLngLat([lng, lat]).addTo(map);
-  return { marker, inner, text, name, mark, lngLat: [lng, lat], prefer: o.prefer, dotW, natural: 0, side: o.prefer, maxW: Infinity };
+  return { marker, inner, text, name, mark, lngLat: [lng, lat], prefer: o.prefer, dotW, natural: 0, markW: 0, lineH: 0, side: o.prefer, maxW: Infinity, hidden: false };
+}
+
+// The frame's size and what an unverified mark must stay clear of (the logo, the HUD), read once
+// per painted frame and shared by the beat pins and the peak pins (both get the same frame object).
+type Geometry = { w: number; h: number; avoid: Rect[] };
+const geometry = new WeakMap<mapboxgl.Map, { frame: ReelFrame; geo: Geometry }>();
+function geometryOf(map: mapboxgl.Map, frame: ReelFrame): Geometry {
+  const hit = geometry.get(map);
+  if (hit?.frame === frame) return hit.geo;
+  const box = map.getContainer(), reel = box.parentElement;
+  const origin = box.getBoundingClientRect();
+  const avoid: Rect[] = [];
+  for (const sel of [".reel-brand", ".reel-hud"]) {
+    const el = reel?.querySelector(sel);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    avoid.push({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
+  }
+  const geo = { w: box.clientWidth, h: box.clientHeight, avoid };
+  geometry.set(map, { frame, geo });
+  return geo;
 }
 
 /**
- * Keep shown labels inside the frame: reads first (positions, widths), then writes, so one
- * paint forces at most one layout. Runs every paint, so it holds while the camera moves.
+ * Keep shown labels honest and inside the frame (lib/reel/pin-place.ts): reads first, then
+ * writes. Runs every paint, so it holds while the camera moves.
  */
-function fit(map: mapboxgl.Map, pins: Pin[]) {
+function fit(map: mapboxgl.Map, frame: ReelFrame, pins: Pin[]) {
   if (!pins.length) return;
-  const frameW = map.getContainer().clientWidth;
+  const geo = geometryOf(map, frame);
   // The name is overflow-hidden, so its scrollWidth is its full width even while shortened.
   // Measured once, the first paint the pin shows (until then it may not be laid out).
-  for (const p of pins) if (!p.natural) p.natural = p.name.scrollWidth + (p.mark?.offsetWidth ?? 0);
-  const placed = pins.map((p) => placePin({ x: map.project(p.lngLat).x, frameW, textW: p.natural, dotW: p.dotW, prefer: p.prefer }));
+  for (const p of pins) if (!p.natural) {
+    p.markW = p.mark?.offsetWidth ?? 0;
+    p.natural = p.name.scrollWidth + p.markW;
+    p.lineH = p.inner.offsetHeight;
+  }
+  const placed = pins.map((p) => {
+    const { x, y } = map.project(p.lngLat);
+    return placePin({ x, y, frameW: geo.w, frameH: geo.h, textW: p.natural, markW: p.markW, lineH: p.lineH, dotW: p.dotW,
+      prefer: p.prefer, current: p.hidden ? undefined : p.side, avoid: p.mark ? geo.avoid : undefined });
+  });
   pins.forEach((p, k) => {
-    const { side, maxW } = placed[k];
-    if (side !== p.side) { p.side = side; p.inner.dataset.side = side; }
-    // A place behind the globe projects far off; no label is ever wider than the frame.
-    const w = Math.floor(Math.min(maxW, frameW));
+    const r = placed[k];
+    // A label whose place is out of the shot (or whose mark has nowhere whole to go) is not drawn.
+    if (!r.visible) { if (!p.hidden) { p.hidden = true; p.inner.style.visibility = "hidden"; } return; }
+    if (p.hidden) { p.hidden = false; p.inner.style.visibility = ""; }
+    if (r.side !== p.side) {
+      p.side = r.side; p.inner.dataset.side = r.side;
+      if (p.mark) p.mark.textContent = r.side === "left" ? MARK_BEFORE : MARK_AFTER;
+    }
+    const w = Math.floor(r.maxW);
     if (w !== p.maxW) { p.maxW = w; p.text.style.maxWidth = `${w}px`; }
   });
 }
@@ -81,7 +117,7 @@ export function createBeatPins(map: mapboxgl.Map, beats: Beat[]): ReelPins {
       }
       for (const id of shown) if (!next.has(id)) { const p = pins.get(id); if (p) p.inner.style.opacity = "0"; }
       shown = next;
-      fit(map, visible);
+      fit(map, frame, visible);
     },
     remove() { for (const p of pins.values()) p.marker.remove(); pins.clear(); },
   };
@@ -111,7 +147,7 @@ export function createPeakPins(map: mapboxgl.Map, top: TrackPoint): ReelPins {
     paint(frame) {
       lastOpacity = String(frame.hudOpacity * Math.min(1, Math.max(0, (frame.progress - 0.86) / 0.06)));
       for (const p of pins) p.inner.style.opacity = lastOpacity;
-      if (lastOpacity !== "0") fit(map, pins);
+      if (lastOpacity !== "0") fit(map, frame, pins);
     },
     remove() { dead = true; for (const p of pins) p.marker.remove(); pins = []; },
   };

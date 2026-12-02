@@ -5,6 +5,7 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { MapRoutePoint, TripMarker, FlyConfig } from "@/lib/db";
 import { tripPoi } from "@/lib/trip-poi";
+import { fillPinLabel } from "@/lib/pin-label";
 import { flyTour, type TourHandle } from "@/lib/fly-tour";
 
 // A lean, CHROMELESS Standard-Satellite globe that drapes a route on real
@@ -96,9 +97,9 @@ export default function TripGlobeImpl({
       const critical = tripPoi(m.poiType).safetyCritical;
       const el = document.createElement("div");
       el.className = "plot-pin" + (critical ? " is-critical" : "");
-      el.title = m.label;
       const dot = document.createElement("span"); dot.className = "plot-pin-dot";
-      const lab = document.createElement("span"); lab.className = "plot-pin-label"; lab.textContent = m.label;
+      const lab = document.createElement("span"); lab.className = "plot-pin-label";
+      fillPinLabel(el, lab, m.label, critical);
       el.append(dot, lab);
       const mk = new mapboxgl.Marker({ element: el, anchor: "bottom", draggable: editableRef.current })
         .setLngLat([m.lng, m.lat]).addTo(map);

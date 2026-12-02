@@ -1,28 +1,84 @@
 import { describe, expect, it } from "vitest";
-import { placePin, PIN_EDGE_PAD, PIN_GAP } from "./pin-place";
+import { placePin, PIN_EDGE_PAD, PIN_GAP, type PinInput, type PinSide, type Rect } from "./pin-place";
 
-const W = 400, DOT = 10, REACH = DOT / 2 + PIN_GAP;
+const W = 380, H = 676, DOT = 10, REACH = DOT / 2 + PIN_GAP, MARK = 100;
+const base = (o: Partial<PinInput>): PinInput => ({ x: 100, y: 500, frameW: W, frameH: H, textW: 120, markW: 0, lineH: 14, dotW: DOT, prefer: "right", ...o });
+const on = (o: Partial<PinInput>) => { const r = placePin(base(o)); if (!r.visible) throw new Error("hidden"); return r; };
 
 describe("placePin", () => {
   it("keeps the usual side when the text fits there", () => {
-    expect(placePin({ x: 100, frameW: W, textW: 120, dotW: DOT, prefer: "right" })).toEqual({ side: "right", maxW: W - PIN_EDGE_PAD - 100 - REACH });
-    expect(placePin({ x: 300, frameW: W, textW: 120, dotW: DOT, prefer: "left" }).side).toBe("left");
+    expect(on({ x: 100 })).toMatchObject({ side: "right", maxW: W - PIN_EDGE_PAD - 100 - REACH, textLeft: 100 + REACH });
+    expect(on({ x: 300, prefer: "left" }).side).toBe("left");
   });
   it("moves a label that would cross the right edge to the left of its dot", () => {
-    const r = placePin({ x: 360, frameW: W, textW: 180, dotW: DOT, prefer: "right" });
+    const r = on({ x: 330, textW: 180 });
     expect(r.side).toBe("left");
-    expect(r.maxW).toBe(360 - REACH - PIN_EDGE_PAD);
+    expect(r.maxW).toBe(330 - REACH - PIN_EDGE_PAD);
   });
-  it("moves a label that would cross the left edge to the right of its dot", () => {
-    expect(placePin({ x: 30, frameW: W, textW: 150, dotW: DOT, prefer: "left" }).side).toBe("right");
-  });
+  it("moves a label that would cross the left edge to the right of its dot", () => expect(on({ x: 30, textW: 150, prefer: "left" }).side).toBe("right"));
   it("shortens a label too long for either side, on the roomier side", () => {
-    const r = placePin({ x: 150, frameW: W, textW: 900, dotW: DOT, prefer: "right" });
-    expect(r).toEqual({ side: "right", maxW: W - PIN_EDGE_PAD - 150 - REACH });
-    expect(placePin({ x: 260, frameW: W, textW: 900, dotW: DOT, prefer: "right" }).side).toBe("left");
+    expect(on({ x: 150, textW: 900 })).toMatchObject({ side: "right", maxW: W - PIN_EDGE_PAD - 150 - REACH });
+    expect(on({ x: 260, textW: 900 }).side).toBe("left");
   });
-  it("never gives a negative width, even for a dot past the edge", () => {
-    expect(placePin({ x: W + 50, frameW: W, textW: 80, dotW: DOT, prefer: "right" })).toMatchObject({ side: "left" });
-    expect(placePin({ x: -50, frameW: W, textW: 80, dotW: DOT, prefer: "left" }).maxW).toBeGreaterThanOrEqual(0);
+
+  it("does not draw a label whose dot is out of the shot, on any edge", () => {
+    for (const p of [{ x: -20 }, { x: 2 }, { x: W - 2 }, { x: W + 50 }, { y: -5 }, { y: 3 }, { y: H - 3 }, { y: H + 40 }]) {
+      expect(placePin(base(p)).visible).toBe(false);
+    }
+  });
+
+  it("puts the mark first on the left, so the end nearest the dot is the name", () => {
+    const r = on({ x: 330, textW: 260, markW: MARK });
+    expect(r.side).toBe("left");
+    expect(r.markLeft).toBe(r.textLeft);
+    expect(r.textRight).toBe(330 - REACH);
+  });
+
+  it("keeps a visible unverified mark wholly inside the frame for every dot position", () => {
+    for (const textW of [MARK, 160, 230, 420]) {
+      for (const dir of [1, -1]) {
+        let current: PinSide | undefined;
+        for (let i = -200; i <= W + 200; i++) {
+          const x = dir > 0 ? i : W - i;
+          const r = placePin(base({ x, textW, markW: MARK, current }));
+          if (!r.visible) { current = undefined; continue; }
+          expect(r.markLeft).toBeGreaterThanOrEqual(0);
+          expect(r.markRight).toBeLessThanOrEqual(W);
+          expect(r.markRight - r.markLeft).toBe(MARK);
+          current = r.side;
+        }
+      }
+    }
+  });
+
+  it("keeps the mark clear of the logo and the HUD, hiding the label if it cannot be", () => {
+    const logo: Rect = { left: 290, top: 20, right: 362, bottom: 60 };
+    const hud: Rect = { left: 23, top: 57, right: 357, bottom: 230 };
+    for (let y = 0; y <= H; y += 2) {
+      for (let x = 0; x <= W; x += 2) {
+        const r = placePin(base({ x, y, textW: 230, markW: MARK, avoid: [logo, hud] }));
+        if (!r.visible) continue;
+        const mark = { left: r.markLeft, right: r.markRight, top: y - 7, bottom: y + 7 };
+        for (const a of [logo, hud]) expect(mark.left < a.right && a.left < mark.right && mark.top < a.bottom && a.top < mark.bottom).toBe(false);
+      }
+    }
+    // A dot just below the logo on the right: the mark moves to the side that is clear.
+    expect(on({ x: 300, y: 66, textW: 230, markW: MARK, avoid: [logo] }).side).toBe("left");
+  });
+
+  it("hides an unverified label when the mark fits on neither side", () => {
+    expect(placePin(base({ x: 100, frameW: 200, textW: 160, markW: 120 })).visible).toBe(false);
+  });
+
+  it("does not change sides for a dot moving a pixel either way around a threshold", () => {
+    // Around the centre, where a long label fits on neither side, and around where it stops fitting on the right.
+    for (const [x0, textW] of [[W / 2, 400], [W - PIN_EDGE_PAD - REACH - 150, 150]] as const) {
+      const start = on({ x: x0, textW, markW: MARK }).side;
+      let current: PinSide = start;
+      for (const dx of [1, -1, 1, -1, 2, -2, 1]) {
+        current = on({ x: x0 + dx, textW, markW: MARK, current }).side;
+        expect(current).toBe(start);
+      }
+    }
   });
 });

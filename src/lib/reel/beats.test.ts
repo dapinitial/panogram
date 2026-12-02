@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildBeats, markerBeat, milestoneText, type Beat, type BeatKind } from "@/lib/reel/beats";
 import { buildTrack, pointAt, type Track } from "@/lib/reel/track";
 import { rampRoute } from "@/lib/reel/fixtures";
+import { buildTimeline } from "@/lib/reel/timeline";
 import type { TripMarker } from "@/lib/db";
 
 const t = buildTrack(rampRoute(), "to-high-point")!;
@@ -82,6 +83,17 @@ describe("markerBeat", () => {
     expect(markerBeat(b, 1)).toMatchObject({ id: "m1-label", kind: "label" });
     expect(markerBeat(b, 0)?.id).toBe("m0-label");
     expect(markerBeat(b, 2)).toBeUndefined();
+  });
+  it("lands where the marker's label and caption both show, photo holds and a queued card included", () => {
+    for (const photos of [undefined, ["a.jpg", "b.jpg"]]) {
+      const markers = [at(0.39, { label: "B", photos: ["c.jpg", "d.jpg", "e.jpg"] }), at(0.4, { caption: "Cap A", photos })];
+      const tl = buildTimeline({ track: t, markers, config: { story: "day" } });
+      const b = markerBeat(tl.beats, 1)!;
+      expect(tl.beats.find((x) => x.id === "m1-caption")!.t).toBe(b.t); // same place, same moment
+      const f = tl.frame(b.t + 0.6); // SEEK_INTO_S in StudioTimeline
+      expect(f.caption).toMatchObject({ text: "Cap A", opacity: 1 });
+      expect(f.labels.find((l) => l.beatId === b.id)!.opacity).toBeGreaterThan(0.5);
+    }
   });
   it("uses the landmark beat for a marker off the route", () => {
     expect(markerBeat(buildBeats(t, [{ lat: 19.2, lng: -96.5, label: "V", poiType: "other" }], {}, night), 0)?.kind).toBe("landmark");

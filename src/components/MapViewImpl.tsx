@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Post, Track, PoiType } from "@/lib/types";
 import { POI } from "@/lib/types";
+import { fillPinLabel } from "@/lib/pin-label";
 import MapSocial from "@/components/MapSocial";
 import { track } from "@/lib/telemetry";
 import { loadTracksForPosts, saveMap, loadMyMaps, deleteMap, ROUTE_COLORS, type SavedMap, type SavedMapMarker, type MapRoutePoint, type AtlasPlot } from "@/lib/db";
@@ -244,12 +245,11 @@ export default function MapViewImpl({ posts, onOpen, user, onAuthRequired, plot:
       const critical = POI[m.poiType].safetyCritical;
       const el = document.createElement("div");
       el.className = "plot-pin" + (critical ? " is-critical" : "");
-      el.title = m.label;
       const dot = document.createElement("span");
       dot.className = "plot-pin-dot";
       const lab = document.createElement("span");
       lab.className = "plot-pin-label";
-      lab.textContent = m.label; // textContent, not innerHTML — labels are user input
+      fillPinLabel(el, lab, m.label, critical); // textContent, not innerHTML — labels are user input
       el.append(dot, lab);
       const mk = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true }).setLngLat([m.lng, m.lat]).addTo(map);
       mk.on("dragend", () => { const ll = mk.getLngLat(); editMarker(m.id, { lat: ll.lat, lng: ll.lng }); });

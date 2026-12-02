@@ -28,11 +28,23 @@ const named = (b: TimedBeat) => short(b) + (b.unverified ? " · unverified" : ""
 // Caption words above the track, without piling up: unverified notes always show their words, and
 // any other caption closer than a seventh of the reel to one already shown keeps only its tick
 // (and its title). Each is cut to that seventh's width (.st-tl-caps), the unverified mark never.
+// Unverified notes that close together share one set of words and one mark, so neither name
+// covers the other's mark.
 const SPACING = 0.14;
-function spaced(beats: TimedBeat[], totalS: number): TimedBeat[] {
+export type CaptionWords = { id: string; t: number; text: string; unverified: boolean };
+export function captionWords(beats: TimedBeat[], totalS: number): CaptionWords[] {
+  const gap = totalS * SPACING;
   const caps = beats.filter((b) => b.kind === "caption").sort((a, b) => a.t - b.t);
-  const kept = caps.filter((b) => b.unverified);
-  for (const b of caps) if (!b.unverified && kept.every((k) => Math.abs(k.t - b.t) >= totalS * SPACING)) kept.push(b);
+  const marked: CaptionWords[] = [];
+  for (const b of caps.filter((c) => c.unverified)) {
+    const last = marked[marked.length - 1];
+    if (last && b.t - last.t < gap) last.text += ` / ${short(b)}`;
+    else marked.push({ id: b.id, t: b.t, text: short(b), unverified: true });
+  }
+  const kept = [...marked];
+  for (const b of caps) {
+    if (!b.unverified && kept.every((k) => Math.abs(k.t - b.t) >= gap)) kept.push({ id: b.id, t: b.t, text: short(b), unverified: false });
+  }
   return kept.sort((a, b) => a.t - b.t);
 }
 
@@ -117,9 +129,9 @@ export default function StudioTimeline({ info, playhead, disabled }: { info: Ree
       </div>
       <div className="st-tl-lane">
         <div className="st-tl-caps" aria-hidden="true">
-          {spaced(beats, totalS).map((b) => (
-            <span key={b.id} style={at(b.t)} className={b.unverified ? "is-unverified" : undefined}>
-              <b>{short(b)}</b>{b.unverified && <i>{"\u00a0·\u00a0unverified"}</i>}
+          {captionWords(beats, totalS).map((w) => (
+            <span key={w.id} style={at(w.t)} className={w.unverified ? "is-unverified" : undefined}>
+              <b>{w.text}</b>{w.unverified && <i>{"\u00a0·\u00a0unverified"}</i>}
             </span>
           ))}
         </div>

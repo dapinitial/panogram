@@ -6,7 +6,7 @@ import { track } from "@/lib/telemetry";
 import { TRIP_POI, tripPoi, type TripPoiType } from "@/lib/trip-poi";
 import { Field } from "./controls";
 import MarkerPhotos from "./MarkerPhotos";
-import { CAPTION_MAX, useStudio } from "./useStudio";
+import { CAPTION_MAX, storedCaption, useStudio } from "./useStudio";
 
 // One marker in the Markers list: a head (name, type, remove) that selects it, and, while
 // selected, its fields: name, type and the one-line caption the reel shows on arrival.
@@ -42,10 +42,12 @@ export default function MarkerRow({ m, i, selected, offRoute, onPick }: Props) {
   return (
     <li ref={row} className="st-marker" data-critical={critical} data-selected={selected}>
       <div className="st-marker-head">
-        <button type="button" className="st-marker-pick" aria-expanded={selected} onClick={() => (selected ? selectMarker(null) : onPick(i))}>
+        {/* The em below is visual; the button's own name carries "unverified" and "off the route" for a screen reader. */}
+        <button type="button" className="st-marker-pick" aria-expanded={selected} onClick={() => (selected ? selectMarker(null) : onPick(i))}
+          aria-label={[name, poi.label, critical && "unverified", offRoute && "off the route"].filter(Boolean).join(", ")}>
           <i aria-hidden="true" />
           <b>{name}</b>
-          <span>{poi.label}</span>
+          <span>{poi.label}{offRoute && <small className="st-marker-far"> · off route</small>}</span>
         </button>
         {critical && <em className="st-unverified" title="Shown as unverified until confirmed">unverified</em>}
         <button type="button" className="st-x" onClick={() => removeMarker(i)} aria-label={`Remove marker ${n}, ${name}`}>✕</button>
@@ -69,7 +71,11 @@ export default function MarkerRow({ m, i, selected, offRoute, onPick }: Props) {
             <input value={caption} maxLength={CAPTION_MAX} placeholder={critical ? "What you saw there" : "Shows in the reel on arrival"}
               aria-describedby={critical ? `st-obs-${i}` : undefined}
               onFocus={() => { before.current = m.caption; setTyping(m.caption ?? ""); }}
-              onChange={(e) => { setTyping(e.target.value); patchMarker(i, { caption: e.target.value }); }}
+              onChange={(e) => {
+                setTyping(e.target.value);
+                // Only a change to what is stored edits the draft: a typed space alone leaves it clean.
+                if (storedCaption(e.target.value) !== m.caption) patchMarker(i, { caption: e.target.value });
+              }}
               onBlur={() => {
                 setTyping(null);
                 const now = useStudio.getState().draft?.markers[i]?.caption;
