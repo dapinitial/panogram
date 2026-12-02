@@ -32,13 +32,19 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   // (a document listener, since the glass bar's backdrop-filter would clip a fixed-position scrim).
   useEffect(() => {
     if (!menu) return;
-    // As wide as its longest row, up to 420 px or the room right of the trigger less a margin, whichever is less.
-    const el = switchRef.current?.querySelector<HTMLElement>('[role="menu"]'), left = triggerRef.current?.getBoundingClientRect().left ?? 0;
-    if (el) el.style.maxWidth = `${Math.min(420, Math.max(200, window.innerWidth - left - 12))}px`;
+    // As wide as its longest row, up to 420 px or the room right of the trigger less a margin, whichever
+    // is less, and never past the window's edge (min-width too, which would beat max-width). Again on resize.
+    const fit = () => {
+      const el = switchRef.current?.querySelector<HTMLElement>('[role="menu"]'), left = triggerRef.current?.getBoundingClientRect().left ?? 0;
+      const room = Math.max(0, window.innerWidth - left - 12);
+      if (el) { el.style.maxWidth = `${Math.min(420, room)}px`; el.style.minWidth = `min(100%, ${room}px)`; }
+    };
+    fit();
     switchRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const away = (e: PointerEvent) => { if (!switchRef.current?.contains(e.target as Node)) setMenu(false); };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    window.addEventListener("resize", fit);
+    return () => { document.removeEventListener("pointerdown", away); window.removeEventListener("resize", fit); };
   }, [menu]);
   const closeMenu = () => { setMenu(false); triggerRef.current?.focus(); };
   // The menu's keys: Escape closes it (focus back on the trigger), Tab moves on and closes it,
