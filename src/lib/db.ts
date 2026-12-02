@@ -4,6 +4,8 @@
 import { browserSupabase } from "./supabase-browser";
 import type { Annotation, Author, Comment, PoiType, Post, Sighting, Track } from "./types";
 import type { IntroLevel, LightPreset } from "./fly-tour";
+import type { TripPoiType } from "./trip-poi";
+import type { ReelConfig } from "./reel/types";
 
 const SAMPLE = "https://photo-sphere-viewer-data.netlify.app/assets/sphere-small.jpg";
 
@@ -285,16 +287,19 @@ export type FlyConfig = {
   pace?: number;           // speed multiplier (1 = default)
   sunSweep?: boolean;      // rake dawn→dusk across the climb
   lightPreset?: LightPreset; // base light mood
+  reel?: ReelConfig;       // reel player settings; the fly-by engine ignores it
 };
+// A trip marker: the Atlas kinds plus trip-only ones, with optional caption and photos.
+export type TripMarker = { lat: number; lng: number; label: string; poiType: TripPoiType; caption?: string; photos?: string[] };
 export type Trip = {
   id: string; slug: string; title: string; region: string;
-  route: MapRoutePoint[][]; markers: SavedMapMarker[];
+  route: MapRoutePoint[][]; markers: TripMarker[];
   color: string; summitM: number | null; distanceM: number; gainM: number;
   autoplay: boolean; published: boolean; fly: FlyConfig; createdAt: string;
 };
 type TripRow = {
   id: string; slug: string; title: string; region: string;
-  route: MapRoutePoint[][] | null; markers: SavedMapMarker[] | null;
+  route: MapRoutePoint[][] | null; markers: TripMarker[] | null;
   color: string; summit_m: number | null; distance_m: number; gain_m: number;
   autoplay: boolean; published: boolean; fly: FlyConfig | null; created_at: string;
 };
@@ -330,7 +335,7 @@ export async function loadTrips(): Promise<Trip[]> {
 }
 
 export type TripInput = {
-  title: string; region: string; route: MapRoutePoint[][]; markers: SavedMapMarker[];
+  title: string; region: string; route: MapRoutePoint[][]; markers: TripMarker[];
   color: string; summitM: number | null; distanceM: number; gainM: number;
   autoplay: boolean; published: boolean; fly: FlyConfig;
 };

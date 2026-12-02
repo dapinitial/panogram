@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import type { MapRoutePoint, SavedMapMarker, FlyConfig } from "@/lib/db";
-import { POI } from "@/lib/types";
+import type { MapRoutePoint, TripMarker, FlyConfig } from "@/lib/db";
+import { tripPoi } from "@/lib/trip-poi";
 import { flyTour, type TourHandle } from "@/lib/fly-tour";
 
 // A lean, CHROMELESS Standard-Satellite globe that drapes a route on real
@@ -24,7 +24,7 @@ export default function TripGlobeImpl({
   onAddMarker, onMoveMarker, onFlyingChange,
 }: {
   route: MapRoutePoint[][];
-  markers?: SavedMapMarker[];
+  markers?: TripMarker[];
   color?: string;
   fly?: FlyConfig;
   autoplay?: boolean;
@@ -93,7 +93,7 @@ export default function TripGlobeImpl({
     for (const mk of markerObjs.current) mk.remove();
     markerObjs.current = [];
     markers.forEach((m, i) => {
-      const critical = POI[m.poiType]?.safetyCritical;
+      const critical = tripPoi(m.poiType).safetyCritical;
       const el = document.createElement("div");
       el.className = "plot-pin" + (critical ? " is-critical" : "");
       el.title = m.label;

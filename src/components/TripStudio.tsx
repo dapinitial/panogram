@@ -5,11 +5,12 @@ import TripGlobe from "@/components/TripGlobe";
 import { importPlotFile } from "@/lib/plot-import";
 import { track } from "@/lib/telemetry";
 import { POI, type PoiType } from "@/lib/types";
+import { tripPoi } from "@/lib/trip-poi";
 import type { IntroLevel, LightPreset } from "@/lib/fly-tour";
 import {
   loadTrips, createTrip, updateTrip, deleteTrip, loadTripEditors, grantTripEditor,
   inviteTripEditor, loadTripInvites, revokeTripInvite, ROUTE_COLORS,
-  type Trip, type MapRoutePoint, type SavedMapMarker, type FlyConfig,
+  type Trip, type MapRoutePoint, type TripMarker, type FlyConfig,
 } from "@/lib/db";
 
 // The Trips CMS editor. Left: the trip list + editors panel. Right: a 3D preview
@@ -23,7 +24,7 @@ import {
 
 type Draft = {
   id?: string; slug?: string; title: string; region: string;
-  route: MapRoutePoint[][]; markers: SavedMapMarker[]; color: string;
+  route: MapRoutePoint[][]; markers: TripMarker[]; color: string;
   summitM: number | null; distanceM: number; gainM: number;
   autoplay: boolean; published: boolean; fly: FlyConfig;
 };
@@ -126,7 +127,7 @@ export default function TripStudio({ baseUrl, userId }: { baseUrl: string; userI
   }
 
   // ── markers ──
-  const patchMarker = (i: number, mp: Partial<SavedMapMarker>) =>
+  const patchMarker = (i: number, mp: Partial<TripMarker>) =>
     patch({ markers: (draft?.markers ?? []).map((m, j) => (j === i ? { ...m, ...mp } : m)) });
   const removeMarker = (i: number) => patch({ markers: (draft?.markers ?? []).filter((_, j) => j !== i) });
   const addMarkerAt = (ll: { lng: number; lat: number }) => {
@@ -368,7 +369,7 @@ export default function TripStudio({ baseUrl, userId }: { baseUrl: string; userI
                       <button className="btn-sec" data-on={addMode} onClick={() => setAddMode((v) => !v)}>{addMode ? "Click the map…" : "+ Add marker"}</button>
                     </div>
                     {draft.markers.map((m, i) => (
-                      <div className="studio-marker" key={i} data-critical={POI[m.poiType]?.safetyCritical}>
+                      <div className="studio-marker" key={i} data-critical={tripPoi(m.poiType).safetyCritical}>
                         <input value={m.label} aria-label={`Marker ${i + 1} name`} onChange={(e) => patchMarker(i, { label: e.target.value })} />
                         <select value={m.poiType} aria-label={`Marker ${i + 1} type`} onChange={(e) => patchMarker(i, { poiType: e.target.value as PoiType })}>
                           {(Object.keys(POI) as PoiType[]).map((k) => <option key={k} value={k}>{POI[k].label}</option>)}

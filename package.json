@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",
@@ -20,7 +21,8 @@
     "react-dom": "19.2.4",
     "react-photo-sphere-viewer": "^6.2.3",
     "resend": "^6.16.0",
-    "sharp": "^0.35.3"
+    "sharp": "^0.35.3",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -28,6 +30,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

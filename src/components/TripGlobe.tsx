@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { MapRoutePoint, SavedMapMarker, FlyConfig } from "@/lib/db";
+import type { MapRoutePoint, TripMarker, FlyConfig } from "@/lib/db";
 
 // Mapbox is browser-only (window/WebGL) + a large SDK, so the lean trip globe
 // loads client-side only. Used by the /embed page and the Trips CMS preview.
@@ -12,7 +12,7 @@ const Impl = dynamic(() => import("./TripGlobeImpl"), {
 
 export default function TripGlobe(props: {
   route: MapRoutePoint[][];
-  markers?: SavedMapMarker[];
+  markers?: TripMarker[];
   color?: string;
   fly?: FlyConfig;
   autoplay?: boolean;
