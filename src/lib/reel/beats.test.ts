@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildBeats, milestoneText, type Beat, type BeatKind } from "@/lib/reel/beats";
-import { buildTrack, pointAt } from "@/lib/reel/track";
+import { buildTrack, pointAt, type Track } from "@/lib/reel/track";
 import { rampRoute } from "@/lib/reel/fixtures";
 import type { TripMarker } from "@/lib/db";
 
@@ -42,6 +42,30 @@ describe("buildBeats", () => {
     expect(b[0]).toMatchObject({ kind: "landmark", p: 1, lat: 19.2, lng: -96.5, unverified: true });
   });
   it("sorts by p", () => { const p = buildBeats(t, [at(0.9), at(0.1)], {}, night).map((x) => x.p); expect(p).toEqual([...p].sort((a, b) => a - b)); });
+});
+
+describe("buildBeats honesty", () => {
+  it("shows the type label for a whitespace-only label", () => expect(buildBeats(t, [at(0.3, { label: "  " })], { autoBeats: false }, night)[0].text).toBe("Camp"));
+  it("ignores a whitespace-only caption and keeps the automatic one", () => {
+    const b = buildBeats(t, [at(0.5, { caption: "   " })], {}, night);
+    expect(b.filter((x) => x.markerIndex === 0).map((x) => x.kind)).toEqual(["label"]);
+    expect(texts(b, "caption").some((x) => x.startsWith("Halfway"))).toBe(true);
+  });
+  const flat: Track = { points: [{ lat: 19, lng: -97, eleM: 3000 }, { lat: 19.01, lng: -97, eleM: 3000 }], cumM: [0, 1000], totalM: 1000, startEleM: 3000, topEleM: 3000 };
+  it("skips Halfway and Steepest on a flat route", () => {
+    const c = texts(buildBeats(flat, [], {}, { nightStart: false, firstLightP: null }), "caption");
+    expect(c.some((x) => x.startsWith("Halfway") || x.startsWith("Steepest") || x.includes("NaN"))).toBe(false);
+  });
+  it("places the top caption at the top on a full traverse", () => {
+    const up = rampRoute()[0];
+    const t2 = buildTrack([[...up, ...[...up].reverse()]], "full")!;
+    const top = buildBeats(t2, [], { span: "full" }, night).find((x) => x.id === "auto-top")!;
+    expect(top.p).toBeCloseTo(0.5, 1);
+  });
+  it("keeps the top caption at 0.985 up to the high point", () => expect(buildBeats(t, [], {}, night).find((x) => x.id === "auto-top")!.p).toBe(0.985));
+  it("leaves out Headlamps on when headlamps is false", () => expect(texts(buildBeats(t, [], { headlamps: false }, night), "caption")).not.toContain("Headlamps on"));
+  it("passes units through to milestones", () => expect(texts(buildBeats(t, [], { units: "metric" }, night), "milestone")[0]).toBe("3,500 M"));
+  it("says High point when the Summit marker is far from the top", () => expect(texts(buildBeats(t, [at(0.5, { poiType: "summit" })], {}, night), "caption")).toContain("High point"));
 });
 
 describe("milestoneText", () => {

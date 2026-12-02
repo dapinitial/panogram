@@ -28,7 +28,9 @@ function markerBeats(track: Track, markers: TripMarker[]): Beat[] {
   const out: Beat[] = [];
   markers.forEach((m, i) => {
     const poi = tripPoi(m.poiType);
-    const text = m.label || poi.label;
+    // Trimmed, so a label or caption of only spaces reads as empty rather than blank.
+    const text = m.label?.trim() || poi.label;
+    const note = m.caption?.trim();
     // Safety rail (protocol 9): anything life-adjacent is flagged unverified wherever it shows up.
     const unverified = poi.safetyCritical || undefined;
     const { p, distM } = nearestOnTrack(track, m.lat, m.lng);
@@ -38,7 +40,7 @@ function markerBeats(track: Track, markers: TripMarker[]): Beat[] {
       return;
     }
     out.push({ id: `m${i}-label`, kind: "label", p, text, auto: false, markerIndex: i, unverified, lat: m.lat, lng: m.lng });
-    if (m.caption) out.push({ id: `m${i}-caption`, kind: "caption", p, text: m.caption, auto: false, markerIndex: i, unverified });
+    if (note) out.push({ id: `m${i}-caption`, kind: "caption", p, text: note, auto: false, markerIndex: i, unverified });
     if (m.photos?.length) out.push({ id: `m${i}-photo`, kind: "photo", p, text, auto: false, markerIndex: i, photos: m.photos, unverified });
   });
   return out;
@@ -55,15 +57,20 @@ function autoBeats(track: Track, markers: TripMarker[], cfg: ReelConfig, opts: {
   const caption = (key: string, p: number, text: string) => out.push({ id: `auto-${key}`, kind: "caption", p, text, auto: true });
 
   if (opts.nightStart && headlamps) caption("headlamps", 0.01, "Headlamps on");
-  if (span !== "full") caption("halfway", 0.5, `Halfway by distance · ${Math.round(gainShareAtHalf(track) * 100)}% of the climb done`);
+  // Only claim what the track proves: a flat or elevation-less route has no share of climb and no steepest stretch.
+  const share = gainShareAtHalf(track);
+  if (span !== "full" && Number.isFinite(share) && share >= 0 && share <= 1) caption("halfway", 0.5, `Halfway by distance · ${Math.round(share * 100)}% of the climb done`);
   const steep = steepest(track);
-  caption("steepest", steep.p, `Steepest stretch · ${Math.round(steep.grade * 100)}% grade`);
+  if (steep.grade > 0) caption("steepest", steep.p, `Steepest stretch · ${Math.round(steep.grade * 100)}% grade`);
   if (opts.firstLightP !== null) caption("first-light", opts.firstLightP, "First light");
 
   // "Summit" is a claim someone must have made: a Summit marker at the route's top. Otherwise the honest word is "High point".
-  const top = track.points.reduce((a, b) => (b.eleM > a.eleM ? b : a));
+  let topIdx = 0;
+  track.points.forEach((pt, i) => { if (pt.eleM > track.points[topIdx].eleM) topIdx = i; });
+  const top = track.points[topIdx];
   const marked = markers.some((m) => m.poiType === "summit" && distanceM(m.lat, m.lng, top.lat, top.lng) <= ON_ROUTE_M);
-  caption("top", 0.985, marked ? "Summit" : "High point");
+  // To the high point the top is the end of the film; on a full traverse it may be mid-route, so it speaks where it is.
+  caption("top", span === "full" ? Math.min(0.985, track.cumM[topIdx] / track.totalM) : 0.985, marked ? "Summit" : "High point");
   return out;
 }
 
