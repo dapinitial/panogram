@@ -15,4 +15,11 @@ describe("reel sky", () => {
     expect(todForStory("alpine-start", 1)).toBeGreaterThan(0.8);
   });
   it("has stars only at night", () => { expect(skyAt(0).stars).toBeGreaterThan(0); expect(skyAt(1).stars).toBe(0); });
+  it("keyframes the light direction like the spike", () => {
+    expect(skyAt(0).sunDir).toBe(290);
+    expect(skyAt(1).sunDir).toBe(130);
+    const mid = skyAt(0.25).sunDir; // between the 290 and 200 keyframes
+    expect(mid).toBeGreaterThan(200);
+    expect(mid).toBeLessThan(290);
+  });
 });

@@ -5,7 +5,7 @@ import type { ReelStory } from "./types";
 export type RGB = [number, number, number];
 
 export type Sky = {
-  horizon: RGB; high: RGB; space: RGB; stars: number;
+  horizon: RGB; high: RGB; space: RGB; stars: number; sunDir: number;
   shadow: RGB; highlight: RGB; relief: number; tintOpacity: number;
   ramp: [RGB, RGB, RGB, RGB];
 };
@@ -34,6 +34,8 @@ const SKY = {
   high:    [[0, hex("#060a24")], [0.5, hex("#151b52")], [0.8, hex("#6f55a8")], [1, hex("#5b93d6")]] as [number, RGB][],
   space:   [[0, hex("#02030a")], [0.5, hex("#05071c")], [0.8, hex("#1d2b70")], [1, hex("#2a66b8")]] as [number, RGB][],
   stars:   [[0, 0.9], [0.5, 0.55], [0.8, 0.08], [1, 0]] as [number, number][],
+  // Hillshade light direction in degrees (Mapbox illumination-direction, 0 = north); used when the real sun is not known.
+  sunDir:    [[0, 290], [0.5, 200], [0.8, 100], [1, 130]] as [number, number][],
   // Relief shading ("hillshade") is what makes the snow read as lit form.
   shadow:    [[0, hex("#030718")], [0.5, hex("#0a1036")], [0.8, hex("#2a1f5c")], [1, hex("#1c2d52")]] as [number, RGB][],
   highlight: [[0, hex("#9db8ff")], [0.5, hex("#b9c6ff")], [0.8, hex("#ffb59c")], [1, hex("#ffffff")]] as [number, RGB][],
@@ -61,6 +63,7 @@ export function skyAt(tod: number): Sky {
     high: kf(SKY.high, tod),
     space: kf(SKY.space, tod),
     stars: kf(SKY.stars, tod),
+    sunDir: kf(SKY.sunDir, tod),
     shadow: kf(SKY.shadow, tod),
     highlight: kf(SKY.highlight, tod),
     relief: kf(SKY.relief, tod),
