@@ -2,7 +2,7 @@
 // the shot is not drawn, and a safety-critical label's "unverified" mark always lies wholly in
 // the frame and clear of the HUD and the logo. No label's words are drawn over a showing caption or the HUD's text.
 // The name gives way (ellipsis), the mark never does. Words with no whole place hide, but a dot in
-// the shot stays (protocol 9: a critical pin keeps its dashed ring), unless it is on that text.
+// the shot stays (protocol 9: a critical pin keeps its dashed ring), unless it is on a showing caption's text.
 // On the left of its dot the text reads mark, then name, so if anything is ever cut it is the name.
 
 export type PinSide = "left" | "right";
@@ -23,8 +23,10 @@ export type PinInput = {
   prefer: PinSide; current?: PinSide;
   /** Areas the mark must not sit under (the logo, the HUD), in frame px. */
   avoid?: Rect[];
-  /** Areas the label's words may not cover: a caption's text and the HUD's while they show, so nothing is drawn over them. A dot under one is hidden too. */
+  /** Areas the label's words may not cover: a caption's text while it shows, so nothing is drawn over its mark. A dot under one is hidden too. */
   clear?: Rect[];
+  /** Areas that stop the label's words only: the HUD's text while it shows. A dot under one stays (it carries no mark to keep clear). */
+  words?: Rect[];
 };
 /** Hidden words: `dot` says whether the dot still shows (its point in the shot and not under anything). */
 export type PinPlace = { visible: false; dot: boolean } | {
@@ -58,7 +60,7 @@ export function placePin(o: PinInput): PinPlace {
   const usable = (side: PinSide) => {
     const s = span(side), half = o.lineH / 2, top = o.y - half, bottom = o.y + half;
     const label = side === "right" ? { left: o.x - o.dotW / 2, right: s.textRight, top, bottom } : { left: s.textLeft, right: o.x + o.dotW / 2, top, bottom };
-    if ((o.clear ?? []).some((r) => hits(label, r))) return false;
+    if ((o.clear ?? []).some((r) => hits(label, r)) || (o.words ?? []).some((r) => hits(label, r))) return false;
     if (o.markW <= 0) return true;
     if (room[side] < o.markW) return false;
     const mark = { left: s.markLeft, right: s.markRight, top, bottom };

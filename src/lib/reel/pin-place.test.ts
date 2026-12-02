@@ -179,3 +179,38 @@ describe("placePin: words hide, the dot stays", () => {
   });
 });
 
+
+// The HUD's own text (place and clock, elevation, gained and walked, profile, slope) stops a label's words, never its
+// dot: it carries no safety mark, so a critical pin's ring under it stays (protocol 9). Only a showing caption's
+// text (`clear`) hides a dot. `words` are those HUD rectangles.
+describe("placePin: the HUD's text stops words, not dots", () => {
+  const caption: Rect = { left: 23, top: 290, right: 357, bottom: 312 };
+  const ele: Rect = { left: 24, top: 70, right: 203, bottom: 142 }; // the big elevation's line box, as at 405 x 720
+  const sub: Rect = { left: 24, top: 137, right: 330, bottom: 153 };
+  const hits = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const lineOf = (x: number, y: number, r: Extract<ReturnType<typeof placePin>, { visible: true }>): Rect =>
+    r.side === "right" ? { left: x - DOT / 2, right: r.textRight, top: y - 7, bottom: y + 7 } : { left: r.textLeft, right: x + DOT / 2, top: y - 7, bottom: y + 7 };
+
+  it("keeps a critical dot on HUD text, its words hidden when no side is free", () => {
+    expect(placePin(base({ x: 150, y: 100, markW: MARK, textW: 230, words: [ele] }))).toEqual({ visible: false, dot: true });
+  });
+  it("keeps a critical dot on HUD text, its words moved to a free side", () => {
+    const r = on({ x: 210, y: 100, markW: MARK, textW: 150, words: [ele] });
+    expect(r.side).toBe("right");
+    expect(hits(lineOf(210, 100, r), ele)).toBe(false);
+  });
+  it("keeps an ordinary dot on HUD text", () => {
+    expect(placePin(base({ x: 150, y: 145, textW: 120, words: [ele, sub] }))).toEqual({ visible: false, dot: true });
+  });
+  it("still hides a dot on the caption's text", () => {
+    expect(placePin(base({ x: 150, y: 300, markW: MARK, clear: [caption], words: [ele] }))).toEqual({ visible: false, dot: false });
+  });
+  it("never lets words overlap either kind of rectangle, wherever the dot is", () => {
+    for (let x = 10; x <= W - 10; x += 7) for (let y = 40; y <= 340; y += 5) for (const markW of [0, MARK]) {
+      const r = placePin(base({ x, y, markW, textW: 140, clear: [caption], words: [ele, sub] }));
+      if (!r.visible) continue;
+      const line = lineOf(x, y, r);
+      for (const box of [caption, ele, sub]) expect(hits(line, box)).toBe(false);
+    }
+  });
+});

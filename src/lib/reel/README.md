@@ -56,10 +56,11 @@ camera pads its left side (`leftPad`, none under 2 px) so the head of the route 
 (the Close camera; the Fly-by camera keeps the head mid-frame, as the fly-by does: `padLeft` 0, `framePadding`).
 In every shape, tall included, the pins keep a safety label's "unverified" mark clear of the HUD, the
 brand logo and Mapbox's corner logo and attribution (`ReelPins.ts`, `AVOID`). Two more rules
-(`pin-place.ts`): while a caption shows, no label's words lie on its text, and while the HUD shows, none lie on the
-HUD's own text (place and clock, the big elevation, gained and walked, the profile's line, the slope): `clear`, the
-text's own boxes, never the HUD's whole box, which is most of the upper frame. Whenever a label's words hide, for any
-reason, its dot stays (a critical one as its dashed amber ring) unless its point is out of the shot or on that text.
+(`pin-place.ts`): while a caption shows, no label's words lie on its text (`clear`), and while the HUD shows, none lie
+on the HUD's own text (`words`, `hud-text.ts`: place and clock, the big elevation, gained and walked, a thin band round
+the profile's line, the slope), the text's own boxes, never the HUD's whole box, which is most of the upper frame.
+Whenever a label's words hide, for any reason, its dot stays (a critical one as its dashed amber ring) unless its point
+is out of the shot or on a showing caption's text: the HUD's text stops words only, since it carries no safety mark.
 An ordinary label's words and dot may still lie in the HUD's empty parts, by the logo and the corners.
 
 ## Two cameras
