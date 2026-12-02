@@ -38,7 +38,7 @@ export default async function EmbedPage({ params, searchParams }: Props) {
     return (
       <main className="embed-stage">
         <TripReel mode="embed" route={trip.route} markers={trip.markers} title={trip.title || "Untitled trip"}
-          region={trip.region} color={trip.color} config={trip.fly.reel} autoplay={trip.autoplay} />
+          region={trip.region} color={trip.color} config={trip.fly.reel} flyPitch={trip.fly.pitch} autoplay={trip.autoplay} />
         <a className="embed-brand embed-brand--reel" href={site} target="_blank" rel="noopener noreferrer">Panogram</a>
       </main>
     );

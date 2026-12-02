@@ -7,6 +7,7 @@ import { distanceM } from "../geo";
 import { sunPosition } from "../sun";
 import { buildBeats, ON_ROUTE_M, type Beat } from "./beats";
 import { climbPose, heroPose, mixPose, openingPose } from "./camera";
+import { FLYBY, flybyCamera } from "./camera-flyby";
 import { clockLabel, hasRealDay, instantAt } from "./clock";
 import { CARD_FADE_S, cardAt, scheduleCards } from "./cards";
 import { todForStory, todFromSunAltitude } from "./sky";
@@ -41,7 +42,11 @@ function firstLight(tod: (p: number) => number): number | null {
   return null;
 }
 
-export function buildTimeline(input: { track: Track; markers: TripMarker[]; config: ReelConfig; placeholderCards?: boolean }): Timeline {
+/**
+ * `flyPitch` is the trip's fly-by angle (`fly.pitch`, the Fly-by view's Look panel), read only by the
+ * fly-by camera (config.camera "flyby"); the caller hands it over so the reel never stores a copy.
+ */
+export function buildTimeline(input: { track: Track; markers: TripMarker[]; config: ReelConfig; flyPitch?: number; placeholderCards?: boolean }): Timeline {
   const { track, markers, config } = input;
   const total = track.totalM;
 
@@ -81,7 +86,9 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
   const openS = TIMING.opening[level] ?? 0;
   const titleAt = openS, descentAt = titleAt + TIMING.title, climbAt = descentAt + TIMING.descent;
   const summitAt = climbAt + pacing.climbS;
-  const summitS = summitOn ? Math.max(TIMING.summit, TIMING.photoHold * summitPhotos.length) : 0;
+  // The fly-by camera's circle round the top needs the fly-by's own time to read as slow.
+  const fly = config.camera === "flyby" ? flybyCamera(track, input.flyPitch) : null;
+  const summitS = summitOn ? Math.max(fly ? FLYBY.summitS : TIMING.summit, TIMING.photoHold * summitPhotos.length) : 0;
   const outroAt = summitAt + summitS, totalS = outroAt + TIMING.outro;
 
   const timed = beats.map((b) => ({ ...b, t: climbAt + pacing.timeOf(b.kind === "landmark" ? 0.8 : b.p) }));
@@ -94,7 +101,12 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
 
   const hero = heroPose(track);
   const sunEnds = realDay ? { top: sunAt(1, pointAt(track, total)).azDeg, start: sunAt(0, track.points[0]).azDeg } : null;
-  const summitPose = (u: number) => { const c = climbPose(track, 1); return { ...c, bearing: c.bearing + 90 * ease(u) }; };
+  // The camera: the reel's own (low, close behind the head), or the fly-by's (camera-flyby.ts).
+  const climbCam = (p: number) => (fly ? fly.climb(p) : climbPose(track, p));
+  const summitPose = (u: number) => {
+    if (fly) return fly.summit(u, summitS > 0 ? FLYBY.settleS / summitS : 0);
+    const c = climbPose(track, 1); return { ...c, bearing: c.bearing + 90 * ease(u) };
+  };
 
   function frame(tIn: number): ReelFrame {
     const t = Number.isFinite(tIn) ? clamp(tIn, 0, totalS) : 0, tau = t - climbAt; // NaN or ±Infinity: the first frame
@@ -107,17 +119,17 @@ export function buildTimeline(input: { track: Track; markers: TripMarker[]; conf
       phase = "title"; titleOpacity = 1;
     } else if (t < climbAt) {
       const u = (descentU = ease((t - descentAt) / TIMING.descent));
-      phase = "descent"; p = 0; shown = 1 - u; tod = lerp(1, todStart, u); camera = mixPose(hero, climbPose(track, 0), u);
+      phase = "descent"; p = 0; shown = 1 - u; tod = lerp(1, todStart, u); camera = mixPose(hero, climbCam(0), u);
       titleOpacity = clamp(1 - u * 2); hudOpacity = clamp(u * 2 - 1); lampK = u;
     } else if (t < summitAt) {
-      phase = "climb"; p = shown = pacing.progressAt(tau); tod = climbTod(p); camera = climbPose(track, p); hudOpacity = 1; lampK = 1;
+      phase = "climb"; p = shown = pacing.progressAt(tau); tod = climbTod(p); camera = climbCam(p); hudOpacity = 1; lampK = 1;
     } else if (t < outroAt) {
       const ts = t - summitAt;
       phase = "summit"; tod = todTop; camera = summitPose(ts / summitS); hudOpacity = 1;
       summit = { pulse: clamp(ts), lampsArrived: lampsOn ? Math.min(LAMPS.length, Math.floor((ts / 3) * LAMPS.length)) : 0 };
     } else {
       const u = ease((t - outroAt) / TIMING.outro);
-      phase = "outro"; tod = lerp(todTop, 1, u); camera = mixPose(summitPose(summitOn ? 1 : 0), hero, u);
+      phase = "outro"; tod = lerp(todTop, 1, u); camera = mixPose(summitOn ? summitPose(1) : climbCam(1), hero, u);
       titleOpacity = clamp(u * 2 - 1); hudOpacity = clamp(1 - u * 2);
     }
 

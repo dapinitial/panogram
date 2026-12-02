@@ -15,6 +15,9 @@ export type ReelConfig = {
   // "reel": the trip's embed (/embed/<slug>) plays the reel instead of the fly-by. Only the
   // Studio's "Reel style" switch writes it; off removes the key (see embed-view.ts).
   defaultView?: "reel";
+  // "flyby": the reel flies the fly-by's camera (camera-flyby.ts) under the same overlay. Absent is
+  // the reel's own camera ("Close" in the Studio); only the Studio's Camera pills write it.
+  camera?: "flyby";
 };
 
 export const REEL_DEFAULTS = {

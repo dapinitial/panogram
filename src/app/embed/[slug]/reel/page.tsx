@@ -40,7 +40,7 @@ export default async function EmbedReelPage({ params }: { params: Promise<{ slug
     <main className="reel-page">
       <div className="reel-page-frame">
         <TripReel mode="embed" route={trip.route} markers={trip.markers} title={trip.title || "Untitled trip"}
-          region={trip.region} color={trip.color} config={config} autoplay={trip.autoplay} />
+          region={trip.region} color={trip.color} config={config} flyPitch={trip.fly.pitch} autoplay={trip.autoplay} />
       </div>
     </main>
   );

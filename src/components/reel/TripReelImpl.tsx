@@ -28,7 +28,7 @@ export default function TripReelImpl(props: TripReelProps) {
   const span = config.span ?? REEL_DEFAULTS.span;
   const placeholders = mode === "studio" && !!props.showPlaceholderCards;
   const track = useMemo(() => buildTrack(route, span), [route, span]);
-  const timeline = useMemo(() => (track ? buildTimeline({ track, markers, config, placeholderCards: placeholders }) : null), [track, markers, config, placeholders]);
+  const timeline = useMemo(() => (track ? buildTimeline({ track, markers, config, flyPitch: props.flyPitch, placeholderCards: placeholders }) : null), [track, markers, config, props.flyPitch, placeholders]);
 
   const [ownPlayhead] = useState(createPlayhead);
   const playhead = props.playhead ?? ownPlayhead;

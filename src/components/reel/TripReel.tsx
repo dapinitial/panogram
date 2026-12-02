@@ -10,6 +10,7 @@ import type { ReelConfig, Timeline } from "@/lib/reel/types";
 export type TripReelProps = {
   route: MapRoutePoint[][]; markers: TripMarker[]; title: string; region: string; color: string;
   config: ReelConfig; mode: "studio" | "embed" | "export";
+  flyPitch?: number;                                // the trip's fly-by angle (fly.pitch), used by the fly-by camera only
   playhead?: Playhead; playing?: boolean;          // studio mode: the Studio owns time
   autoplay?: boolean;                               // embed mode: false waits on the title frame for a tap (default true)
   showPlaceholderCards?: boolean;                   // studio only: "Your photo here" at p 0.3 and 0.62 when no marker has photos
