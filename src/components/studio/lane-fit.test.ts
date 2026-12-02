@@ -30,6 +30,24 @@ describe("nameShows", () => {
   });
 });
 
+describe("nameShows for an ordinary caption (shown whole, cut with four characters, or not at all)", () => {
+  // "Halfway by distance", 19 characters drawn 114 px wide (6 px each), cut by the lane's 14% to 24 px: "Hal…".
+  it("does not show a caption cut to three letters and an ellipsis", () => expect(nameShows(24, 114, 19)).toBe(false));
+  it("shows it cut to four letters and an ellipsis, or whole", () => {
+    expect(nameShows(30, 114, 19)).toBe(true);
+    expect(nameShows(114, 114, 19)).toBe(true);
+  });
+});
+
+describe("nameShows with the drawn width of four characters and the ellipsis (a wide H, a narrow l)", () => {
+  // "Halfway by distance": "Half…" measures 31 px though the average character is under 6.
+  it("does not show a name cut narrower than its own first four characters and ellipsis", () => expect(nameShows(29, 108, 19, 31)).toBe(false));
+  it("shows it from that width up, and whole", () => {
+    expect(nameShows(31, 108, 19, 31)).toBe(true);
+    expect(nameShows(108, 108, 19, 31)).toBe(true);
+  });
+});
+
 describe("capsHidden", () => {
   const u = (left: number, right: number) => ({ left, right, unverified: true });
   const o = (left: number, right: number) => ({ left, right, unverified: false });

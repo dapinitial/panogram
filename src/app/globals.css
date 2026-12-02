@@ -1803,6 +1803,8 @@ a.who:hover .handle { color: var(--ink); }
 
   .st-reel-stage { inset: calc(var(--st-top-end) + var(--st-gap)) calc(var(--sa-r) + 8px) var(--st-dock) calc(var(--sa-l) + 8px); }
   .st[data-panel="open"] .st-reel-stage { bottom: calc(var(--st-dock) + var(--st-sheet-h) + var(--st-gap)); }
+  /* A stage under 320 px with no sheet open (a small phone with the browser's bars showing) says why it is empty. */
+  @container (max-height: 319.98px) { .st[data-panel="closed"] .st-reel-short { display: grid; } }
 }
 /* Upright, Reel view, a tall screen: the sheet has at least 200 px beside a 320 px frame (--st-free is 100dvh less
    274 px and the safe areas; 200 + 6 + 320 = 526, so 800 px and up). One sheet height, so no handle (the close
@@ -1854,7 +1856,7 @@ a.who:hover .handle { color: var(--ink); }
     height: calc(var(--st-free) * var(--st-sheet-k)); }
 
   .st-reel-stage { inset: calc(var(--sa-t) + 6px) calc(var(--sa-r) + 6px) calc(var(--sa-b) + 6px) auto; width: var(--st-reel-w); contain: none; }
-  @container (max-height: 319.98px) { .st-reel-turn { display: grid; } }
+  @container (max-height: 319.98px) { .st-reel-turn:not(.st-reel-short) { display: grid; } }
   .st[data-view="reel"] .st-top, .st[data-view="reel"] .st-alerts { right: var(--st-left-of-reel); }
   .st[data-view="reel"] .st-alerts { left: calc(var(--sa-l) + 6px); width: auto; transform: none; }
   .st[data-view="reel"] .st-brand { display: none; }

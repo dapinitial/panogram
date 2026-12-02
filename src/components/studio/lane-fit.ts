@@ -16,13 +16,14 @@ export function phaseFits(widths: number[], ts: number[], totalS: number, laneW:
 export const NAME_MIN_CHARS = 4;
 /**
  * Whether a caption's name, cut to `shownW` px of its `fullW`, is worth showing: whole, or with at least
- * NAME_MIN_CHARS characters and room for the ellipsis (about one more). A shorter name shows only whole.
- * When it is not shown, an unverified caption shows its mark alone.
+ * NAME_MIN_CHARS characters and its ellipsis. `fourW` is the drawn width of those characters and the
+ * ellipsis when measured; without it, an average character's width is assumed. A shorter name shows only
+ * whole. When it is not shown, an unverified caption shows its mark alone and an ordinary one nothing.
  */
-export function nameShows(shownW: number, fullW: number, chars: number): boolean {
+export function nameShows(shownW: number, fullW: number, chars: number, fourW?: number): boolean {
   if (shownW >= fullW - 0.5) return true;
   if (chars < NAME_MIN_CHARS) return false;
-  return shownW >= (fullW / chars) * (NAME_MIN_CHARS + 1);
+  return shownW >= (fourW ?? (fullW / chars) * (NAME_MIN_CHARS + 1)) - 0.5;
 }
 
 export type CapSpan = { left: number; right: number; unverified: boolean };
