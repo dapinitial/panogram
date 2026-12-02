@@ -12,6 +12,9 @@ export type ReelConfig = {
   headlamps?: boolean; autoBeats?: boolean; kicker?: string;
   opening?: IntroLevel; summitMoment?: boolean; confetti?: boolean;
   unplacedPhotos?: string[];
+  // A photo's optional link out (the photo's URL → an https address where the rest is hosted): the
+  // card shows "See more ↗" while that photo is on it. Checked again where drawn (photo-links.ts).
+  photoLinks?: Record<string, string>;
   // "reel": the trip's embed (/embed/<slug>) plays the reel instead of the fly-by. Only the
   // Studio's "Reel style" switch writes it; off removes the key (see embed-view.ts).
   defaultView?: "reel";
