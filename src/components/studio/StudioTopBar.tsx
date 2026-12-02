@@ -32,12 +32,28 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
   // (a document listener, since the glass bar's backdrop-filter would clip a fixed-position scrim).
   useEffect(() => {
     if (!menu) return;
+    // As wide as its longest row, up to 420 px or the room right of the trigger less a margin, whichever is less.
+    const el = switchRef.current?.querySelector<HTMLElement>('[role="menu"]'), left = triggerRef.current?.getBoundingClientRect().left ?? 0;
+    if (el) el.style.maxWidth = `${Math.min(420, Math.max(200, window.innerWidth - left - 12))}px`;
     switchRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const away = (e: PointerEvent) => { if (!switchRef.current?.contains(e.target as Node)) setMenu(false); };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [menu]);
   const closeMenu = () => { setMenu(false); triggerRef.current?.focus(); };
+  // The menu's keys: Escape closes it (focus back on the trigger), Tab moves on and closes it,
+  // the arrows, Home and End move between its rows.
+  const menuKeys = (e: React.KeyboardEvent) => {
+    if (!menu) return;
+    if (e.key === "Escape") { closeMenu(); return; }
+    if (e.key === "Tab") { setMenu(false); return; }
+    const items = Array.from(switchRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to === undefined || !items.length) return;
+    e.preventDefault();
+    items[(to + items.length) % items.length].focus();
+  };
 
   const live = !!draft?.id && !!trips.find((t) => t.id === draft.id)?.published;
   const pick = (fn: () => void) => { setMenu(false); guarded(fn); };
@@ -50,7 +66,7 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
         <span>{mark.word}</span>
       </div>
 
-      <div className="st-switch" ref={switchRef} onKeyDown={(e) => { if (e.key === "Escape" && menu) closeMenu(); }}>
+      <div className="st-switch" ref={switchRef} onKeyDown={menuKeys}>
         <button type="button" ref={triggerRef} className="st-trip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
           <b>{draft ? draft.title || "Untitled trip" : "Choose a trip"}</b>
           {draft && <i data-pub={live}>{live ? "Live" : "Draft"}</i>}
@@ -58,11 +74,19 @@ export default function StudioTopBar({ onView }: { onView: (v: StudioView) => vo
         </button>
         {menu && (
           <div className="st-menu st-glass" role="menu">
-            {trips.map((t) => (
-              <button key={t.id} type="button" role="menuitem" data-active={draft?.id === t.id} onClick={() => pick(() => selectTrip(t))}>
-                <span>{t.title}</span><i data-pub={t.published}>{t.published ? "Live" : "Draft"}</i>
-              </button>
-            ))}
+            {/* The trips scroll; "+ New trip" stays pinned below them. The open trip is marked by a tick and aria-current, not colour alone. */}
+            <div className="st-menu-list">
+              {trips.map((t) => {
+                const current = draft?.id === t.id;
+                return (
+                  <button key={t.id} type="button" role="menuitem" aria-current={current || undefined} data-active={current} title={t.title}
+                    onClick={() => pick(() => selectTrip(t))}>
+                    <svg className="st-menu-tick" viewBox="0 0 24 24" aria-hidden="true">{current && <path d="M5 12.5l4.5 4.5L19 7.5" />}</svg>
+                    <span>{t.title || "Untitled trip"}</span><i data-pub={t.published}>{t.published ? "Live" : "Draft"}</i>
+                  </button>
+                );
+              })}
+            </div>
             <button type="button" role="menuitem" className="st-menu-new" onClick={() => pick(newTrip)}>+ New trip</button>
           </div>
         )}
