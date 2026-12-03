@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Inter, Space_Mono } from "next/font/google";
 import "./globals.css";
+import { shareMeta } from "@/lib/share-meta";
 
 // Bricolage Grotesque = a characterful modern grotesque (optical-size variable) —
 // more personality than Space Grotesk while staying legible; carries the display.
@@ -23,11 +24,19 @@ const mono = Space_Mono({
   display: "swap",
 });
 
+const title = "Panogram — stand in the world";
+const description =
+  "Immersive social for panoramic, 360° and 180° media. Teleport anywhere. Built spatial-native.";
+
+const metadataBase = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000");
+
+// The link preview (a still and a looping clip of the reel) comes from shareMeta. Pages that set their
+// own `openGraph` (posts, profiles) replace it whole: Next does not merge the two.
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
-  title: "Panogram — stand in the world",
-  description:
-    "Immersive social for panoramic, 360° and 180° media. Teleport anywhere. Built spatial-native.",
+  metadataBase,
+  title,
+  description,
+  ...shareMeta(title, description, metadataBase),
 };
 
 // Runs before first paint: resolve the theme (stored choice, else system) and
